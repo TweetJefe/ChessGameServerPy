@@ -505,3 +505,146 @@ async def test_reconnect_with_initial_archive_unavailable_cannot_leak_connection
     now[0] += NS
     await runtime.tick()
     assert room.draft.snapshot().action_ns == 19 * NS
+
+
+@pytest.mark.asyncio
+async def test_second_and_later_voluntary_departure_records_loss_after_restart(
+    tmp_path: Path,
+) -> None:
+    runtime, now, alice, bob, store = await joined(tmp_path)
+    first = runtime.player_rooms["alice"]
+    await send(runtime, alice, "Resign", match_id=first, expected_version=1)
+    restored = Runtime(
+        runtime.settings,
+        runtime.store,
+        lambda: now[0],
+        draft_store=MemoryDrafts(),
+        room_store=store,
+    )
+    await restored.restore()
+    alice, _ = await restored.attach(Principal("alice"), cast(WebSocket, None))
+    bob, _ = await restored.attach(Principal("bob"), cast(WebSocket, None))
+    for _ in range(2):
+        await send(restored, alice, "QueueJoin")
+        await send(restored, bob, "QueueJoin")
+        match = restored.player_rooms["alice"]
+        alice_events, bob_events = drain(alice), drain(bob)
+        assert next(e for e in alice_events if e["type"] == "DraftSnapshot")["payload"][
+            "resign_counts_as_loss"
+        ]
+        assert not next(e for e in bob_events if e["type"] == "DraftSnapshot")["payload"][
+            "resign_counts_as_loss"
+        ]
+        request = await send(restored, alice, "Resign", match_id=match, expected_version=1)
+        events = drain(alice)
+        assert (
+            next(e for e in events if e["type"] == "MatchCancelled")["payload"]["reason"]
+            == "DRAFT_RESIGNED_PENALTY"
+        )
+        room = restored.rooms[match]
+        assert room.game is None and room.locally_saved
+        assert room.final_result is not None
+        assert room.final_result.winner == "BLACK" and room.final_result.reason == "RESIGNATION"
+        assert (
+            room.final_result.draft is not None and room.final_result.draft.status == "UNAVAILABLE"
+        )
+        assert not room.final_result.draft.actions
+        from dataclasses import replace
+        from uuid import uuid4
+
+        from mobachess_server.result_delivery.grpc_mapper import to_submit_request
+
+        mapped = to_submit_request(
+            replace(
+                room.final_result,
+                white_player=str(uuid4()),
+                black_player=str(uuid4()),
+                balance_version="test-balance",
+            )
+        )
+        assert mapped.result.reason == mapped.result.RESIGNATION
+        await restored.handle(alice, request)
+        replies = drain(alice)
+        assert sum(e["type"] == "CommandResult" for e in replies) == 1
+        assert restored.rooms[match].final_result is room.final_result
+    again = Runtime(
+        runtime.settings,
+        runtime.store,
+        lambda: now[0],
+        draft_store=MemoryDrafts(),
+        room_store=store,
+    )
+    await again.restore()
+    assert again.rooms[match].final_result == room.final_result
+    assert again.draft_leavers == {"alice"}
+
+
+@pytest.mark.asyncio
+async def test_opponent_departure_does_not_spend_or_reset_free_leave(tmp_path: Path) -> None:
+    runtime, _, alice, bob, _ = await joined(tmp_path)
+    first = runtime.player_rooms["alice"]
+    await send(runtime, alice, "Resign", match_id=first, expected_version=1)
+    await send(runtime, alice, "QueueJoin")
+    await send(runtime, bob, "QueueJoin")
+    second = runtime.player_rooms["bob"]
+    await send(runtime, bob, "Resign", match_id=second, expected_version=1)
+    assert runtime.rooms[second].final_result is None
+    assert runtime.draft_leavers == {"alice", "bob"}
+
+
+@pytest.mark.asyncio
+async def test_finished_game_restores_free_leave_for_both_players(tmp_path: Path) -> None:
+    from mobachess_core.core.game import Game
+    from mobachess_core.replay.engine import ReplayCommand
+
+    runtime, now, alice, bob, _ = await joined(tmp_path)
+    room = runtime.rooms[runtime.player_rooms["alice"]]
+    runtime.draft_leavers.update(("alice", "bob"))
+    room.game = Game(seconds=600, clock=lambda: now[0])
+    assert runtime._record_game(room, ReplayCommand("RESIGN", Side.WHITE)).accepted
+    await runtime.tick()
+    assert not runtime.draft_leavers
+    assert room.locally_saved
+
+
+@pytest.mark.asyncio
+async def test_penalty_result_storage_failure_retries_without_publishing_loss_early(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runtime, _, alice, bob, _ = await joined(tmp_path)
+    runtime.draft_leavers.add("alice")
+    match = runtime.player_rooms["alice"]
+    original = runtime.store.save
+
+    def broken(result: Any) -> None:
+        raise OSError("temporary outage")
+
+    monkeypatch.setattr(runtime.store, "save", broken)
+    await send(runtime, alice, "Resign", match_id=match, expected_version=1)
+    assert not any(e["type"] == "MatchCancelled" for e in drain(alice))
+    assert not runtime.rooms[match].locally_saved
+    assert not runtime.storage_healthy
+    monkeypatch.setattr(runtime.store, "save", original)
+    await runtime.tick()
+    assert runtime.rooms[match].locally_saved
+    assert any(e["type"] == "MatchCancelled" for e in drain(alice))
+    assert runtime.storage_healthy
+
+
+@pytest.mark.asyncio
+async def test_player_names_survive_checkpoint_and_are_published_per_side(tmp_path: Path) -> None:
+    runtime, now, alice, bob, store = await joined(tmp_path)
+    room = runtime.rooms[runtime.player_rooms["alice"]]
+    room.player_names = {"alice": "Игрок А", "bob": "Игрок Б"}
+    await runtime.tick()
+    snapshots = [e for e in drain(alice) if e["type"] == "DraftSnapshot"]
+    assert snapshots[-1]["payload"]["player_names"] == {"WHITE": "Игрок А", "BLACK": "Игрок Б"}
+    restored = Runtime(
+        runtime.settings,
+        runtime.store,
+        lambda: now[0],
+        draft_store=MemoryDrafts(),
+        room_store=store,
+    )
+    await restored.restore()
+    assert restored.rooms[room.id].player_names == room.player_names

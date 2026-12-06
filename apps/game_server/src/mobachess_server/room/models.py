@@ -40,6 +40,7 @@ class Room:
     started_at: str | None = None
     clock_initial_ms: int | None = None
     balance_version: str | None = None
+    player_names: dict[str, str] = field(default_factory=dict)
 
     @property
     def version(self) -> int:

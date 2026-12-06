@@ -64,6 +64,7 @@ def export_room(
         "started_at": room.started_at,
         "clock_initial_ms": room.clock_initial_ms,
         "balance_version": room.balance_version,
+        "player_names": dict(room.player_names),
         "replay": room.replay.export_state(shared=encoders is not None)
         if room.replay is not None
         else None,
@@ -117,6 +118,7 @@ def restore_room(
         "balance_version",
         "cancellation",
         "reconnect_remaining_ns",
+        "player_names",
     }
     if not required <= data.keys() or data.keys() - required - optional:
         raise RecoveryError("Unexpected room fields")
@@ -142,6 +144,15 @@ def restore_room(
         or type(data["locally_saved"]) is not bool
     ):
         raise RecoveryError("Invalid room identity")
+    names = data.get("player_names", {})
+    if type(names) is not dict or any(
+        player not in (data["white"], data["black"])
+        or type(name) is not str
+        or not name
+        or len(name) > 128
+        for player, name in names.items()
+    ):
+        raise RecoveryError("Invalid player names")
     game_state = decode_value(data["game"]) if data["game"] is not None else None
     if game_state is not None and not isinstance(game_state, GameState):
         raise RecoveryError("Invalid game checkpoint")
@@ -194,18 +205,21 @@ def restore_room(
         started_at=started_at,
         clock_initial_ms=initial_ms,
         balance_version=balance,
+        player_names=dict(names),
     )
     cancellation = data.get("cancellation")
     if cancellation is not None:
         if (
             type(cancellation) is not dict
             or set(cancellation) != {"reason", "player_side", "version"}
-            or cancellation["reason"] not in {"DRAFT_RESIGNED", "RECONNECT_TIMEOUT"}
+            or cancellation["reason"]
+            not in {"DRAFT_RESIGNED", "DRAFT_RESIGNED_PENALTY", "RECONNECT_TIMEOUT"}
             or cancellation["player_side"] not in {"WHITE", "BLACK"}
             or type(cancellation["version"]) is not int
             or draft is None
             or game is not None
             or cancellation["version"] != draft.version + 1
+            or (cancellation["reason"] == "DRAFT_RESIGNED_PENALTY" and result is None)
         ):
             raise RecoveryError("Invalid draft cancellation")
         room.cancellation = DraftCancellation(
@@ -242,7 +256,11 @@ def restore_room(
     else:
         raise RecoveryError("Invalid replay checkpoint")
     if room.locally_saved and (
-        room.game is None or not room.game.snapshot().outcome.finished or result is None
+        result is None
+        or (
+            room.cancellation is None
+            and (room.game is None or not room.game.snapshot().outcome.finished)
+        )
     ):
         raise RecoveryError("Invalid completed room")
     return room

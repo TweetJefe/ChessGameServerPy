@@ -89,12 +89,14 @@ class Runtime:
         self._open_search_requests: dict[str, set[str]] = {}
         self.rooms: dict[str, Room] = {}
         self.player_rooms: dict[str, str] = {}
+        self.draft_leavers: set[str] = set()
         self.lobby_receipts: OrderedDict[LobbyKey, LobbyReply] = OrderedDict()
         self._published_finals: set[str] = set()
         self._staged_finals: set[str] = set()
         self._pending_transitions: dict[Connection, list[dict[str, Any]]] = {}
         self.views = PlayerViewBuilder()
         self._checkpoint_encoders: dict[str, dict[str, StateEncoder]] = {}
+        self._terminal_checkpoints: dict[str, tuple[Room, dict[str, Any]]] = {}
         self.storage_healthy = True
 
     def active_match_id(self, player: str) -> str | None:
@@ -107,16 +109,9 @@ class Runtime:
     def _export_checkpoint(self) -> dict[str, Any]:
         return SharedCheckpoint(
             {
-                "rooms": [
-                    export_room(
-                        room,
-                        self._rules_scope(room),
-                        (self.clock or monotonic_ns)(),
-                        encoders=self._checkpoint_encoders.setdefault(room.id, {}),
-                    )
-                    for room in self.rooms.values()
-                ],
+                "rooms": [self._export_room_checkpoint(room) for room in self.rooms.values()],
                 "player_rooms": dict(self.player_rooms),
+                "draft_leavers": sorted(self.draft_leavers),
                 "lobby_receipts": encode_value(dict(self.lobby_receipts)),
                 "waiting_requests": [
                     [player, request_id]
@@ -126,6 +121,22 @@ class Runtime:
             }
         )
 
+    def _export_room_checkpoint(self, room: Room) -> dict[str, Any]:
+        # Terminal rooms still belong in every durable checkpoint. Reuse their
+        # private read-only JSON until a command/publication changes that room.
+        cached = self._terminal_checkpoints.get(room.id)
+        if room.id in self._published_finals and cached is not None and cached[0] is room:
+            return cached[1]
+        checkpoint = export_room(
+            room,
+            self._rules_scope(room),
+            (self.clock or monotonic_ns)(),
+            encoders=self._checkpoint_encoders.setdefault(room.id, {}),
+        )
+        if room.id in self._published_finals:
+            self._terminal_checkpoints[room.id] = (room, checkpoint)
+        return checkpoint
+
     @complete_before_cancel
     async def restore(self) -> None:
         data = await asyncio.to_thread(self.room_store.load)
@@ -133,7 +144,10 @@ class Runtime:
             return
         try:
             required = {"rooms", "player_rooms", "lobby_receipts"}
-            if not required <= data.keys() or data.keys() - required - {"waiting_requests"}:
+            if not required <= data.keys() or data.keys() - required - {
+                "waiting_requests",
+                "draft_leavers",
+            }:
                 raise RecoveryError("Unexpected runtime checkpoint fields")
             rooms: dict[str, Room] = {}
             for room_data in data["rooms"]:
@@ -167,7 +181,13 @@ class Runtime:
                         room.id, room.draft.snapshot()
                     )
                     await asyncio.to_thread(reconcile_transcript, self.draft_store, transcript)
+            leavers = data.get("draft_leavers", [])
+            if type(leavers) is not list or any(type(p) is not str or not p for p in leavers):
+                raise RecoveryError("Invalid draft departure history")
+            self.draft_leavers = set(leavers)
             self.rooms, self.player_rooms = rooms, dict(bindings)
+            self._terminal_checkpoints.clear()
+            self._checkpoint_encoders.clear()
             self._published_finals = {room.id for room in rooms.values() if room.locally_saved}
             self.lobby_receipts, self._open_search_requests = lobby
             self._refresh_storage_health()
@@ -254,6 +274,9 @@ class Runtime:
             room_id = self.player_rooms.get(principal.player_id)
             if room_id is not None:
                 room = self.rooms[room_id]
+                username = getattr(principal, "username", None)
+                if username:
+                    room.player_names[principal.player_id] = username
                 if room.game is None and room.cancellation is None:
                     # An expired grace cannot be reset by reconnecting before tick.
                     self._expire_draft(room)
@@ -319,6 +342,7 @@ class Runtime:
         )
 
     def _cancel_draft(self, room: Room, reason: str, side: Side) -> None:
+        self._terminal_checkpoints.pop(room.id, None)
         if room.cancellation is None:
             room.cancellation = DraftCancellation(reason, side, room.version + 1)
             room.reconnect_deadlines.clear()
@@ -351,7 +375,10 @@ class Runtime:
                 )
 
     async def _publish(self, room: Room) -> None:
+        self._terminal_checkpoints.pop(room.id, None)
         if room.cancellation is not None:
+            if room.final_result is not None and not await self._save_result(room):
+                return
             for player in (room.white, room.black):
                 if self.player_rooms.get(player) == room.id:
                     self._emit(
@@ -377,7 +404,11 @@ class Runtime:
                     player,
                     message(
                         "DraftSnapshot",
-                        draft_view(room.draft, room.side(player)),
+                        {
+                            **draft_view(room.draft, room.side(player)),
+                            "resign_counts_as_loss": player in self.draft_leavers,
+                            "player_names": self._player_names(room),
+                        },
                         match_id=room.id,
                         state_version=room.draft.version,
                     ),
@@ -411,32 +442,16 @@ class Runtime:
                     draft_transcript=room.id if room.draft else None,
                     draft=self._result_draft(room),
                 )
-            await self._write_checkpoint()
-            try:
-                await asyncio.to_thread(self.store.save, room.final_result)
-            except (OSError, ValueError):
-                logger.exception("Local result persistence failed", extra={"match_id": room.id})
-                self.storage_healthy = False
-                for player in (room.white, room.black):
-                    self._emit(
-                        player,
-                        message(
-                            "StorageStatus",
-                            {
-                                "storage": "UNAVAILABLE",
-                                "backend_confirmed": False,
-                            },
-                            match_id=room.id,
-                        ),
-                    )
+            self.draft_leavers.difference_update((room.white, room.black))
+            if not await self._save_result(room):
                 return
-            room.locally_saved = True
         self._refresh_storage_health()
         room.event_history.observe(state)
         room.identities.observe(state)
         delivery = await self._delivery_state(room.id) if room.locally_saved else None
         for player in (room.white, room.black):
             payload = self._game_view(room, player)
+            payload["player_names"] = self._player_names(room)
             if delivery is not None:
                 payload["result_storage"] = (
                     "BACKEND_CONFIRMED" if delivery == "CONFIRMED" else "LOCAL_ONLY"
@@ -451,6 +466,36 @@ class Runtime:
                 )
         if room.locally_saved:
             self._staged_finals.add(room.id)
+
+    @staticmethod
+    def _player_names(room: Room) -> dict[str, str]:
+        return {room.side(player).value: name for player, name in room.player_names.items()}
+
+    async def _save_result(self, room: Room) -> bool:
+        if room.locally_saved:
+            return True
+        assert room.final_result is not None
+        await self._write_checkpoint()
+        try:
+            await asyncio.to_thread(self.store.save, room.final_result)
+        except (OSError, ValueError):
+            logger.exception("Local result persistence failed", extra={"match_id": room.id})
+            self.storage_healthy = False
+            for player in (room.white, room.black):
+                self._emit(
+                    player,
+                    message(
+                        "StorageStatus",
+                        {
+                            "storage": "UNAVAILABLE",
+                            "backend_confirmed": False,
+                        },
+                        match_id=room.id,
+                    ),
+                )
+            return False
+        room.locally_saved = True
+        return True
 
     def _game_view(self, room: Room, player: str) -> dict[str, Any]:
         game = room.game
@@ -567,6 +612,7 @@ class Runtime:
     def _refresh_storage_health(self) -> None:
         self.storage_healthy = not self.recovery_pending and all(
             not candidate.draft_storage_failed
+            and (candidate.final_result is None or candidate.locally_saved)
             and (
                 candidate.game is None
                 or not candidate.game.snapshot().outcome.finished
@@ -604,6 +650,7 @@ class Runtime:
             )
 
     def _record_game(self, room: Room, command: ReplayCommand) -> ActionResult:
+        self._terminal_checkpoints.pop(room.id, None)
         assert room.game is not None
         if room.replay is None:
             room.replay = ReplayRecorder.begin(room.game, origin_kind="RECOVERED_CHECKPOINT")
@@ -718,6 +765,7 @@ class Runtime:
             connection.enqueue(self._receipt(command, False, "NOT_A_PARTICIPANT"))
             return
         room = self.rooms[command.match_id]
+        self._terminal_checkpoints.pop(room.id, None)
         if room.game is None:
             self._expire_draft(room)
         mutations = {
@@ -761,7 +809,38 @@ class Runtime:
             if command.expected_version is None or command.expected_version != room.version:
                 receipt = self._receipt(command, False, "STALE_VERSION", room.version)
             else:
-                self._cancel_draft(room, "DRAFT_RESIGNED", room.side(player))
+                penalty = player in self.draft_leavers
+                self.draft_leavers.add(player)
+                self._cancel_draft(
+                    room,
+                    "DRAFT_RESIGNED_PENALTY" if penalty else "DRAFT_RESIGNED",
+                    room.side(player),
+                )
+                if penalty:
+                    assert room.draft is not None
+                    transcript = DraftTranscript.capture(room.id, room.draft.snapshot())
+                    finished = datetime.now(UTC).isoformat()
+                    room.final_result = FinalMatchResult(
+                        match_id=room.id,
+                        white_player=room.white,
+                        black_player=room.black,
+                        winner=(
+                            Side.BLACK if room.side(player) is Side.WHITE else Side.WHITE
+                        ).value,
+                        reason="RESIGNATION",
+                        finished_at=finished,
+                        started_at=room.started_at or finished,
+                        clock_initial_ms=room.clock_initial_ms or self.settings.seconds * 1000,
+                        balance_version=room.balance_version or self.settings.balance_version,
+                        rules_scope=self._rules_scope(room),
+                        rules_version=transcript.rules_version,
+                        catalog_version=transcript.catalog_version,
+                        draft_transcript=room.id,
+                        draft=ResultDraft(
+                            "UNAVAILABLE",
+                            "Draft ended before completion: repeated voluntary departure",
+                        ),
+                    )
                 receipt = self._receipt(command, True, "MATCH_CANCELLED", room.version)
             room.receipts[(player, command.request_id)] = (
                 json.dumps(command.model_dump(), sort_keys=True),
@@ -1147,6 +1226,11 @@ class Runtime:
             room.rules_scope = (
                 "draft-v1" if room.draft is not None else f"{self.settings.game_setup}-v1"
             )
+            for participant in (white, black):
+                peer = self.connections.get(participant)
+                username = getattr(peer.principal, "username", None) if peer else None
+                if username:
+                    room.player_names[participant] = username
             self.rooms[room.id] = room
             for participant in (white, black):
                 self._open_search_requests.pop(participant, None)

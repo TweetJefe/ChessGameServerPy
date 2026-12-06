@@ -47,14 +47,31 @@ def final_result(
         )
     ):
         raise RecoveryError("Invalid final result types")
-    if state is None or not state.outcome.finished:
-        raise RecoveryError("Final result requires a terminal game")
+    cancellation = room.get("cancellation")
+    draft_penalty = (
+        state is None
+        and type(cancellation) is dict
+        and cancellation.get("reason") == "DRAFT_RESIGNED_PENALTY"
+        and cancellation.get("player_side") in {"WHITE", "BLACK"}
+    )
+    if not draft_penalty and (state is None or not state.outcome.finished):
+        raise RecoveryError("Final result requires a terminal game or draft penalty")
+    winner: str | None
+    reason: str | None
+    if draft_penalty:
+        assert isinstance(cancellation, dict)
+        winner = "BLACK" if cancellation["player_side"] == "WHITE" else "WHITE"
+        reason = "RESIGNATION"
+    else:
+        assert state is not None
+        winner = state.outcome.winner.value if state.outcome.winner else None
+        reason = state.outcome.reason
     if (
         value["match_id"] != room["id"]
         or value["white_player"] != room["white"]
         or value["black_player"] != room["black"]
-        or value["winner"] != (state.outcome.winner.value if state.outcome.winner else None)
-        or value["reason"] != state.outcome.reason
+        or value["winner"] != winner
+        or value["reason"] != reason
         or value.get("rules_scope", "ordinary-pieces-v1") != room["rules_scope"]
     ):
         raise RecoveryError("Final result contradicts room or outcome")
@@ -62,6 +79,13 @@ def final_result(
         result = result_from_dict(value)
     except (ValueError, TypeError) as error:
         raise RecoveryError("Invalid final result") from error
+    if draft_penalty and (
+        result.draft is None
+        or result.draft.status != "UNAVAILABLE"
+        or result.draft.actions
+        or result.draft.lineups
+    ):
+        raise RecoveryError("Draft penalty cannot contain completed draft facts")
     for field in ("started_at", "clock_initial_ms", "balance_version"):
         if room.get(field) is not None and getattr(result, field) != room[field]:
             raise RecoveryError("Final result contradicts immutable match metadata")
