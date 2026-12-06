@@ -4,13 +4,16 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime
+from time import monotonic_ns
 from typing import Any
 from uuid import UUID
 
 from mobachess_core.core.game import Game
 from mobachess_core.persistence.codec import decode_value, encode_value
+from mobachess_core.persistence.incremental import StateEncoder
 from mobachess_core.persistence.recovery import GameState
 from mobachess_core.replay.engine import ReplayRecorder
+from mobachess_core.state.models import Side
 
 from mobachess_server.draft.ports import DraftTranscriptStore
 
@@ -20,42 +23,72 @@ from ..draft.service import DraftService
 from ..infrastructure.files import atomic_write_json
 from ..match.identities import RecipientIdentities
 from ..match.visibility import RecipientEventHistory
-from ..room.models import Room
+from ..room.models import DRAFT_RECONNECT_NS, DraftCancellation, Room
 from .store import RecoveryError
 from .validation import final_result, visibility_metadata
 
 
-def export_room(room: "Room", rules_scope: str) -> dict[str, Any]:
+def export_room(
+    room: "Room",
+    rules_scope: str,
+    now: int | None = None,
+    *,
+    encoders: dict[str, StateEncoder] | None = None,
+) -> dict[str, Any]:
+    now = monotonic_ns() if now is None else now
+
+    def encode(value: object, scope: str) -> Any:
+        if encoders is None:
+            return encode_value(value)
+        if scope not in encoders:
+            encoders[scope] = StateEncoder()
+        return encoders[scope].encode(value)
+
     identities = room.identities
     return {
         "id": room.id,
         "white": room.white,
         "black": room.black,
         "rules_scope": rules_scope,
+        "cancellation": None
+        if room.cancellation is None
+        else {
+            "reason": room.cancellation.reason,
+            "player_side": room.cancellation.player_side.value,
+            "version": room.cancellation.version,
+        },
+        "reconnect_remaining_ns": {
+            side.value: max(0, deadline - now)
+            for side, deadline in room.reconnect_deadlines.items()
+        },
         "started_at": room.started_at,
         "clock_initial_ms": room.clock_initial_ms,
         "balance_version": room.balance_version,
-        "replay": room.replay.export_state() if room.replay is not None else None,
-        "game": encode_value(room.game.export_state()) if room.game is not None else None,
-        "draft": encode_value(room.draft.export_state()) if room.draft is not None else None,
-        "receipts": encode_value(room.receipts),
+        "replay": room.replay.export_state(shared=encoders is not None)
+        if room.replay is not None
+        else None,
+        "game": encode(room.game.export_state(), "game") if room.game is not None else None,
+        "draft": encode(room.draft.export_state(), "draft") if room.draft is not None else None,
+        "receipts": encode(room.receipts, "receipts"),
         "final_result": asdict(room.final_result) if room.final_result is not None else None,
         "locally_saved": room.locally_saved,
-        "history": encode_value(
+        "history": encode(
             {
                 "high_water": room.event_history.high_water,
                 "white": room.event_history.white,
                 "black": room.event_history.black,
-            }
+            },
+            "history",
         ),
-        "identities": encode_value(
+        "identities": encode(
             {
                 "observed": frozenset(identities.observed),
                 "aliases": identities.aliases,
                 "allocated": frozenset(identities.allocated),
                 "since": identities.since,
                 "event_views": identities.event_views,
-            }
+            },
+            "identities",
         ),
     }
 
@@ -77,7 +110,14 @@ def restore_room(
         "history",
         "identities",
     }
-    optional = {"replay", "started_at", "clock_initial_ms", "balance_version"}
+    optional = {
+        "replay",
+        "started_at",
+        "clock_initial_ms",
+        "balance_version",
+        "cancellation",
+        "reconnect_remaining_ns",
+    }
     if not required <= data.keys() or data.keys() - required - optional:
         raise RecoveryError("Unexpected room fields")
     started_at, initial_ms = data.get("started_at"), data.get("clock_initial_ms")
@@ -155,6 +195,41 @@ def restore_room(
         clock_initial_ms=initial_ms,
         balance_version=balance,
     )
+    cancellation = data.get("cancellation")
+    if cancellation is not None:
+        if (
+            type(cancellation) is not dict
+            or set(cancellation) != {"reason", "player_side", "version"}
+            or cancellation["reason"] not in {"DRAFT_RESIGNED", "RECONNECT_TIMEOUT"}
+            or cancellation["player_side"] not in {"WHITE", "BLACK"}
+            or type(cancellation["version"]) is not int
+            or draft is None
+            or game is not None
+            or cancellation["version"] != draft.version + 1
+        ):
+            raise RecoveryError("Invalid draft cancellation")
+        room.cancellation = DraftCancellation(
+            cancellation["reason"], Side(cancellation["player_side"]), cancellation["version"]
+        )
+    remaining = data.get("reconnect_remaining_ns", {})
+    if (
+        type(remaining) is not dict
+        or any(
+            key not in {"WHITE", "BLACK"}
+            or type(value) is not int
+            or not 0 <= value <= DRAFT_RECONNECT_NS
+            for key, value in remaining.items()
+        )
+        or (remaining and (game is not None or room.cancellation is not None))
+    ):
+        raise RecoveryError("Invalid draft reconnect state")
+    if game is None and room.cancellation is None:
+        # Process downtime does not consume grace. Every restored participant
+        # must reattach; an already disconnected side keeps its saved remainder.
+        now = clock()
+        room.reconnect_deadlines = {
+            side: now + remaining.get(side.value, DRAFT_RECONNECT_NS) for side in Side
+        }
     replay_data = data.get("replay")
     if room.game is None:
         if replay_data is not None:

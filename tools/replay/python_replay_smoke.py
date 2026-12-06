@@ -279,11 +279,12 @@ def main() -> None:
         assert a.view["payload"]["economy"]["white_halves"] == 6
         assert a.view["payload"]["economy"]["black_halves"] == 2
         assert cast_count() == 11
-        # Атомарный snapshot файла даёт независимую пару replay+authoritative GameState.
+        # Восстанавливаем согласованный base+WAL prefix, не меняя живой каталог.
         frozen = signals / "checkpoint"
         frozen.mkdir()
-        (frozen / "runtime.json").write_bytes((args.room_directory / "runtime.json").read_bytes())
-        runtime = LocalRoomStateStore(frozen).load()
+        runtime = LocalRoomStateStore(args.room_directory).load()
+        assert runtime is not None
+        LocalRoomStateStore(frozen).save(runtime)
         stored = next(r for r in runtime["rooms"] if r["id"] == match)
         document = stored["replay"]
         exported, snapshot = signals / "standalone.replay.json", signals / "final-state.json"

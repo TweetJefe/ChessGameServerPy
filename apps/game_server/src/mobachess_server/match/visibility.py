@@ -1,5 +1,6 @@
 """Recipient-specific information and a room-local permitted event history."""
 
+from bisect import bisect_right
 from dataclasses import dataclass, field, replace
 
 from mobachess_core.hero.clownganger.mechanic import CLOWN
@@ -104,9 +105,11 @@ class RecipientEventHistory:
     black: tuple[GameEvent, ...] = field(default=())
 
     def observe(self, state: GameSnapshot) -> None:
-        fresh = tuple(e for e in state.events if e.id > self.high_water)
-        if not fresh:
+        if not state.events or state.events[-1].id <= self.high_water:
             return
+        # Core event IDs are increasing; recovery validates this invariant.
+        start = bisect_right(state.events, self.high_water, key=lambda event: event.id)
+        fresh = state.events[start:]
         self.white = (
             *self.white,
             *(p for e in fresh if (p := project_event(e, state, Side.WHITE)) is not None),

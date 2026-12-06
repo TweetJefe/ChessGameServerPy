@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from mobachess_core.core.game import Game
 from mobachess_core.persistence.codec import decode_value, encode_value
+from mobachess_core.persistence.incremental import StateEncoder
 from mobachess_core.persistence.recovery import GameState
 from mobachess_core.rules.chess import PROMOTIONS
 from mobachess_core.state.models import ActionResult, Body, Position, Side
@@ -380,7 +381,11 @@ class ReplayRecorder:
         cursor_offset: int,
     ) -> None:
         self._origin, self._origin_kind, self._entries = origin, origin_kind, entries
-        self._origin_hash = game_state_hash(origin)
+        self._encoder = StateEncoder()
+        self._origin_hash = self._encoder.digest(origin)
+        self._shared_origin = self._encoder.encode(origin)
+        self._shared_entries: tuple[_Entry, ...] = ()
+        self._shared_documents: list[dict[str, object]] = []
         self._epoch_anchor, self._cursor_offset = epoch_anchor, cursor_offset
 
     @classmethod
@@ -393,7 +398,7 @@ class ReplayRecorder:
         if type(command) is not ReplayCommand:
             raise ReplayError("Expected an immutable ReplayCommand")
         before = game.export_state()
-        before_hash = game_state_hash(before)
+        before_hash = self._encoder.digest(before)
         head = self._entries[-1].after_hash if self._entries else self._origin_hash
         head_version = (
             self._entries[-1].after_version if self._entries else self._origin.snapshot.version
@@ -432,7 +437,7 @@ class ReplayRecorder:
             result.accepted,
             result.code,
             before_hash,
-            game_state_hash(after),
+            self._encoder.digest(after),
             before.snapshot.version,
             after.snapshot.version,
         )
@@ -472,14 +477,37 @@ class ReplayRecorder:
         self._entries += (entry,)
         return result
 
-    def export_state(self) -> dict[str, object]:
+    def export_state(self, *, shared: bool = False) -> dict[str, object]:
+        """Export owned JSON by default; shared trees are private read-only values."""
+        if shared:
+            if self._shared_entries is not self._entries:
+                previous = self._shared_entries
+                count = min(len(previous), len(self._entries))
+                # Commands can append or coalesce the final tick. Check the actual
+                # prefix identities rather than trusting a length or a version.
+                if tuple(map(id, previous[:count])) == tuple(map(id, self._entries[:count])):
+                    prefix = count
+                elif count and tuple(map(id, previous[: count - 1])) == tuple(
+                    map(id, self._entries[: count - 1])
+                ):
+                    prefix = count - 1
+                else:
+                    prefix = 0
+                self._shared_documents = self._shared_documents[:prefix] + [
+                    entry.document() for entry in self._entries[prefix:]
+                ]
+                self._shared_entries = self._entries
+            origin, documents = self._shared_origin, self._shared_documents
+        else:
+            origin = encode_value(self._origin)
+            documents = [entry.document() for entry in self._entries]
         return {
             "format": FORMAT,
             "version": VERSION,
             "origin_kind": self._origin_kind,
-            "origin": encode_value(self._origin),
+            "origin": origin,
             "origin_hash": self._origin_hash,
-            "entries": [entry.document() for entry in self._entries],
+            "entries": documents,
         }
 
     @classmethod

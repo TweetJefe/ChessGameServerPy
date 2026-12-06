@@ -413,6 +413,18 @@ class Game:
     ) -> ActionResult:
         return self._visible_query(side).ability_availability(side, piece_id, ability_id, borrowed)
 
+    def visible_ability_availability_batch(
+        self, side: Side, queries: tuple[tuple[int, str, bool], ...]
+    ) -> tuple[ActionResult, ...]:
+        """One permitted board projection, with the same pure checks as single queries."""
+        if not queries:
+            return ()
+        query = self._visible_query(side)
+        return tuple(
+            query.ability_availability(side, piece_id, ability_id, borrowed)
+            for piece_id, ability_id, borrowed in queries
+        )
+
     def visible_ability_requests(
         self, side: Side, piece_id: int, ability_id: str, borrowed: bool = False
     ) -> tuple[AbilityRequest, ...]:

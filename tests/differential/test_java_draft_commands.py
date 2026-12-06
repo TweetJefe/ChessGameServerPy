@@ -54,7 +54,10 @@ def state(draft):
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
-def test_new_match_draft_matches_java(scenario):
+def test_new_match_draft_matches_java(scenario, monkeypatch):
+    # Frozen Java fixtures describe the historical 15-second preparation contract.
+    # The current 60-second default is checked separately by core and online tests.
+    monkeypatch.setattr("mobachess_core.draft.session.PREPARATION_NS", 15_000_000_000)
     now = [0]
     draft = None
     retained = []

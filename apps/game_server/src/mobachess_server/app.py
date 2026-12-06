@@ -27,6 +27,7 @@ def create_app(
     store: DurableResultStore | None = None,
     clock: Callable[[], int] | None = None,
     reporter: ResultReporter | None = None,
+    sandbox_verifier: TicketVerifier | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     if verifier is None:
@@ -154,10 +155,13 @@ def create_app(
         return JSONResponse({"ready": operational}, status_code=200 if operational else 503)
 
     app.include_router(create_connection_router(runtime, settings, verifier))
-    if settings.local_mode:
+    if settings.local_mode or sandbox_verifier is not None:
         from .sandbox.runtime import SandboxRuntime
 
         sandbox = SandboxRuntime(settings, result_store, clock)
         app.state.sandbox_runtime = sandbox
-        app.include_router(create_connection_router(sandbox, settings, verifier, "/ws/sandbox"))
+        sandbox_admission = sandbox_verifier if sandbox_verifier is not None else verifier
+        app.include_router(
+            create_connection_router(sandbox, settings, sandbox_admission, "/ws/sandbox")
+        )
     return app

@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 from mobachess_core.core.game import Game
-from mobachess_core.persistence.codec import encode_value
+from mobachess_core.persistence.codec import decode_value, encode_value
 from mobachess_core.replay.engine import ReplayCommand, ReplayRecorder
 from mobachess_core.state.models import Position, Side
 from mobachess_server.recovery.store import LocalRoomStateStore
@@ -95,15 +95,21 @@ def test_tampered_command_rejected_without_partial_outputs(
     assert not output.exists() and not export.exists()
 
 
-@pytest.mark.parametrize("collision", ["source", "outputs"])
+@pytest.mark.parametrize("collision", ["source", "outputs", "journal"])
 def test_cli_rejects_output_collisions_without_changing_source(
     recording: Recording, tmp_path: Path, collision: str
 ) -> None:
     directory, match, _, _ = recording
     source = directory / "runtime.json"
     before = source.read_bytes()
-    destination = source if collision == "source" else tmp_path / "same.json"
-    exported = tmp_path / "export.json" if collision == "source" else destination
+    destination = (
+        source
+        if collision == "source"
+        else directory / "runtime.wal"
+        if collision == "journal"
+        else tmp_path / "same.json"
+    )
+    exported = tmp_path / "export.json" if collision != "outputs" else destination
     result = invoke(
         "--room-directory",
         directory,
@@ -129,3 +135,25 @@ def test_seek_past_recorded_range_does_not_create_snapshot(
         "--room-directory", directory, "--match-id", match, "--through", 3, "--snapshot", output
     )
     assert result.returncode != 0 and not output.exists()
+
+
+def test_cli_uses_latest_wal_game_and_replay_without_changing_sources(
+    recording: Recording, tmp_path: Path
+) -> None:
+    directory, match, document, encoded = recording
+    game = Game.restore_state(decode_value(encoded), clock=lambda: 0)
+    recorder = ReplayRecorder.restore_state(document, game)
+    assert recorder.record(game, ReplayCommand("MOVE", Side.BLACK, 17, Position(5, 0))).accepted
+    store = LocalRoomStateStore(directory)
+    state = store.load()
+    state["rooms"][0]["game"] = encode_value(game.export_state())
+    state["rooms"][0]["replay"] = recorder.export_state()
+    store.save(state)
+    base_before, wal_before = store.path.read_bytes(), store.wal_path.read_bytes()
+    output = tmp_path / "latest-state.json"
+    result = invoke("--room-directory", directory, "--match-id", match, "--snapshot", output)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["verified_steps"] == 3
+    assert json.loads(output.read_text()) == encode_value(game.export_state())
+    assert store.path.read_bytes() == base_before
+    assert store.wal_path.read_bytes() == wal_before

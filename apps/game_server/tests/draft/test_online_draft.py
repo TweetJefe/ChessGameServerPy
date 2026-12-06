@@ -57,7 +57,7 @@ def test_complete_draft_preparation_resume_and_real_game(tmp_path: Path) -> None
         latest(a, 2)
         latest(b, 2)
         av, bv, final_pick, final_receipt = select_all(a, b, match, av, bv)
-        assert av["payload"]["clocks"]["preparation_ms"] == 15000
+        assert av["payload"]["clocks"]["preparation_ms"] == 60000
         assert len(av["payload"]["actions"]) == 16
         assert Counter(x["side"] + x["kind"] for x in av["payload"]["actions"]) == {
             "WHITEBAN": 3,
@@ -96,7 +96,7 @@ def test_complete_draft_preparation_resume_and_real_game(tmp_path: Path) -> None
             assert restored["payload"]["assignments"] == av["payload"]["assignments"]
             assert restored["state_version"] == version
             latest(b, version)
-            now[0] = 15 * NS
+            now[0] = 60 * NS
             assert test.portal is not None
             test.portal.call(app.state.runtime.tick)
             start = until(resumed, "MatchStarted")
@@ -262,7 +262,7 @@ def test_draft_storage_failure_blocks_transition_and_recovers(tmp_path: Path) ->
         assert test.get("/health/ready").status_code == 200
         av, bv, _, _ = select_all(a, b, match, av, bv)
         store.broken = True
-        now[0] = 15 * NS
+        now[0] = 60 * NS
         assert test.portal is not None
         test.portal.call(app.state.runtime.tick)
         assert app.state.runtime.rooms[match].game is None
@@ -290,7 +290,7 @@ def test_preparation_deadline_between_validation_and_placement(tmp_path: Path) -
         original_place = service.place
 
         async def late_place(*args: Any) -> Any:
-            now[0] = 15 * NS
+            now[0] = 60 * NS
             return await original_place(*args)
 
         service.place = late_place

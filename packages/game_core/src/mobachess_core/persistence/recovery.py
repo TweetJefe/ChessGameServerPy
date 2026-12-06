@@ -62,6 +62,7 @@ RULE_FACTORIES: dict[str, Callable[..., Any]] = {
     "CLOWNGANGER": clown,
 }
 HELPERS = {"BABA_YAGA": BABA_YAGA, "ILLUSION": ILLUSION_DEFINITION}
+LEGACY_DRAFT_PREPARATION_NS = 15_000_000_000
 
 
 @dataclass(frozen=True)
@@ -399,10 +400,15 @@ def restore_draft(state: MatchDraftState, clock: Callable[[], int]) -> "MatchDra
             if state.completed is not None or state.elapsed_ns >= PREPARATION_NS:
                 raise ValueError("Overdue draft preparation")
         elif state.phase is Phase.COMPLETE:
-            if state.elapsed_ns < PREPARATION_NS:
+            if state.elapsed_ns < min(PREPARATION_NS, LEGACY_DRAFT_PREPARATION_NS):
                 raise ValueError("Premature draft completion")
             now[0] += state.elapsed_ns
             draft.tick()
+            if draft._phase is Phase.PREPARATION:
+                # V1 checkpoints do not carry the preparation budget. A valid
+                # historical 15-second completion must stay completed after
+                # the online default changes, with the same verified lineup.
+                draft._finish_preparation()
             if draft._completed != state.completed or draft._assignments != dict(state.assignments):
                 raise ValueError("Draft completed state differs")
         else:

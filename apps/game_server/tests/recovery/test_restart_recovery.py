@@ -97,12 +97,18 @@ def test_draft_and_placements_restore_without_double_reserve_charge(
             assert test.portal is not None
             test.portal.call(first.state.runtime.tick)
             saved = latest(a, av["state_version"])
-            while saved["payload"]["clocks"]["preparation_ms"] != 10000:
+            while saved["payload"]["clocks"]["preparation_ms"] != 55000:
                 saved = latest(a, av["state_version"])
     now[0] = 0
     second = create_app(config, clock=lambda: now[0])
-    with TestClient(second) as test, test.websocket_connect("/ws") as a:
+    with (
+        TestClient(second) as test,
+        test.websocket_connect("/ws") as a,
+        test.websocket_connect("/ws") as b,
+    ):
         authenticate(a, "alice-local")
+        # Both participants must return before any draft clock resumes.
+        authenticate(b, "bob-local")
         a.send_json(command("ResumeMatch", match_id=match))
         assert until(a, "CommandResult")["payload"]["accepted"]
         restored = until(a, "DraftSnapshot")
@@ -118,7 +124,7 @@ def test_draft_and_placements_restore_without_double_reserve_charge(
             a.send_json(request)
             assert until(a, "CommandResult", request["request_id"]) == receipt
             until(a, "DraftSnapshot")
-            now[0] = 10 * NS
+            now[0] = 55 * NS
             assert test.portal is not None
             test.portal.call(second.state.runtime.tick)
             until(a, "MatchStarted")
@@ -235,16 +241,16 @@ def test_corrupt_checkpoint_blocks_startup_without_overwriting(tmp_path: Path) -
     assert store.path.read_bytes() == corrupt
 
 
-def test_atomic_replace_failure_preserves_previous_checkpoint(
+def test_journal_sync_failure_preserves_previous_checkpoint(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = LocalRoomStateStore(tmp_path)
     store.save({"version": 1})
 
-    def broken_replace(*_: Any) -> None:
-        raise OSError("replace failed")
+    def broken_sync(*_: Any) -> None:
+        raise OSError("journal sync failed")
 
-    monkeypatch.setattr("mobachess_server.infrastructure.files.os.replace", broken_replace)
+    monkeypatch.setattr("mobachess_server.recovery.store.os.fsync", broken_sync)
     with pytest.raises(OSError):
         store.save({"version": 2})
     assert store.load() == {"version": 1}
@@ -294,8 +300,13 @@ def test_unacknowledged_draft_archive_tail_is_reconciled_to_checkpoint(tmp_path:
             == 1
         )
     second = create_app(config, clock=lambda: 0)
-    with TestClient(second) as test, test.websocket_connect("/ws") as a:
+    with (
+        TestClient(second) as test,
+        test.websocket_connect("/ws") as a,
+        test.websocket_connect("/ws") as b,
+    ):
         authenticate(a, "alice-local")
+        authenticate(b, "bob-local")
         assert second.state.runtime.rooms[match].draft.snapshot().step == 0
         _, receipt = act(a, match, 1, "DraftBan", {"hero_id": "IZBA"})
         assert receipt["payload"]["accepted"]

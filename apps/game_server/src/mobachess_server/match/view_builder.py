@@ -15,6 +15,7 @@ from mobachess_core.items.state import ITEMS
 from mobachess_core.items.views import item_view, without_sight_reveal
 from mobachess_core.mechanic.spells import SPELLS
 from mobachess_core.mechanic.summoning import SUMMONS
+from mobachess_core.rules.chess import in_check
 from mobachess_core.state.models import REMOVED, Body, GameEvent, GameSnapshot, Position, Side
 from mobachess_core.turn.state import TURN_FLOW
 
@@ -98,6 +99,17 @@ class PlayerViewBuilder:
             "active_side": state.active.value,
             "turn_number": state.turn_number,
             "move_used": state.move_used,
+            "checked_sides": [
+                side.value
+                for side in Side
+                if in_check(
+                    {p.position: p for p in state.pieces if p.position is not None},
+                    side,
+                    context.movement_obstacles(side.opponent),
+                    context.attack_disabled,
+                    context.passage,
+                )
+            ],
             "ability_used": state.ability_used if state.active is viewer.side else False,
             "pieces": [
                 {

@@ -14,6 +14,7 @@ from mobachess_core.draft.session import MatchDraft
 from mobachess_core.draft.state import Phase
 from mobachess_core.mechanic.spells import SPELLS
 from mobachess_core.persistence.codec import encode_value
+from mobachess_core.persistence.incremental import StateEncoder
 from mobachess_core.replay.engine import ReplayCommand, ReplayRecorder
 from mobachess_core.state.models import ActionResult, Body, Position, Side
 from pydantic import ValidationError
@@ -56,9 +57,9 @@ from ..match.views import ViewerContext
 from ..match.visibility import public_rejection
 from ..recovery.checkpoint import export_room, reconcile_transcript, restore_room
 from ..recovery.lobby import LobbyKey, LobbyReply, restore_lobby
-from ..recovery.store import LocalRoomStateStore, RecoveryError
+from ..recovery.store import LocalRoomStateStore, RecoveryError, SharedCheckpoint
 from ..settings import Settings
-from .models import Room
+from .models import DRAFT_RECONNECT_NS, DraftCancellation, Room
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,7 @@ class Runtime:
         self._staged_finals: set[str] = set()
         self._pending_transitions: dict[Connection, list[dict[str, Any]]] = {}
         self.views = PlayerViewBuilder()
+        self._checkpoint_encoders: dict[str, dict[str, StateEncoder]] = {}
         self.storage_healthy = True
 
     def active_match_id(self, player: str) -> str | None:
@@ -100,19 +102,29 @@ class Runtime:
         if room_id is None:
             return None
         room = self.rooms[room_id]
-        return None if room.locally_saved else room_id
+        return None if room.locally_saved or room.cancellation is not None else room_id
 
     def _export_checkpoint(self) -> dict[str, Any]:
-        return {
-            "rooms": [export_room(room, self._rules_scope(room)) for room in self.rooms.values()],
-            "player_rooms": dict(self.player_rooms),
-            "lobby_receipts": encode_value(dict(self.lobby_receipts)),
-            "waiting_requests": [
-                [player, request_id]
-                for player, requests in self._open_search_requests.items()
-                for request_id in sorted(requests)
-            ],
-        }
+        return SharedCheckpoint(
+            {
+                "rooms": [
+                    export_room(
+                        room,
+                        self._rules_scope(room),
+                        (self.clock or monotonic_ns)(),
+                        encoders=self._checkpoint_encoders.setdefault(room.id, {}),
+                    )
+                    for room in self.rooms.values()
+                ],
+                "player_rooms": dict(self.player_rooms),
+                "lobby_receipts": encode_value(dict(self.lobby_receipts)),
+                "waiting_requests": [
+                    [player, request_id]
+                    for player, requests in self._open_search_requests.items()
+                    for request_id in sorted(requests)
+                ],
+            }
+        )
 
     @complete_before_cancel
     async def restore(self) -> None:
@@ -138,7 +150,9 @@ class Runtime:
             ):
                 raise RecoveryError("Invalid player room bindings")
             for room in rooms.values():
-                if room.game is None or not room.game.snapshot().outcome.finished:
+                if room.cancellation is None and (
+                    room.game is None or not room.game.snapshot().outcome.finished
+                ):
                     if any(bindings.get(player) != room.id for player in (room.white, room.black)):
                         raise RecoveryError("Active room is missing participant bindings")
             lobby = restore_lobby(
@@ -175,7 +189,7 @@ class Runtime:
                 transitions = [
                     event
                     for event in pending
-                    if event["type"] in {"MatchFound", "MatchStarted"}
+                    if event["type"] in {"MatchFound", "MatchStarted", "MatchCancelled"}
                     or (
                         event["type"] == "DraftSnapshot" and event["payload"]["phase"] == "COMPLETE"
                     )
@@ -223,6 +237,7 @@ class Runtime:
         self._pending_transitions.clear()
         return True
 
+    @complete_before_cancel
     async def attach(
         self,
         principal: Principal,
@@ -236,6 +251,18 @@ class Runtime:
             )
             old = self.connections.get(principal.player_id)
             self.connections[principal.player_id] = connection
+            room_id = self.player_rooms.get(principal.player_id)
+            if room_id is not None:
+                room = self.rooms[room_id]
+                if room.game is None and room.cancellation is None:
+                    # An expired grace cannot be reset by reconnecting before tick.
+                    self._expire_draft(room)
+                    if room.cancellation is None:
+                        assert room.draft is not None
+                        if room.reconnect_deadlines:
+                            await room.draft.hold_clock()
+                        room.reconnect_deadlines.pop(room.side(principal.player_id), None)
+                    await self._persist()
             return connection, old
 
     @complete_before_cancel
@@ -246,6 +273,32 @@ class Runtime:
             if self.connections.get(player) is connection:
                 self.connections.pop(player)
                 self.queue.pop(player, None)
+                room_id = self.player_rooms.get(player)
+                if room_id is not None:
+                    room = self.rooms[room_id]
+                    if room.game is None and room.cancellation is None:
+                        self._stage_messages()
+                        assert room.draft is not None
+                        try:
+                            if room.reconnect_deadlines:
+                                await room.draft.hold_clock()
+                            else:
+                                # Charge only the time before the first disconnect.
+                                # A boundary may complete the aggregate, but Game
+                                # cannot start while a participant is absent.
+                                await room.draft.tick()
+                        except (OSError, ValueError):
+                            logger.exception(
+                                "Draft disconnect clock sampling failed",
+                                extra={"match_id": room.id},
+                            )
+                            self._draft_storage_error(room)
+                        room.reconnect_deadlines[room.side(player)] = (
+                            self.clock or monotonic_ns
+                        )() + DRAFT_RECONNECT_NS
+                        await self._publish(room)
+                        if await self._persist():
+                            self._finish_messages(True)
 
     def _emit(self, player: str, event: dict[str, Any]) -> None:
         if connection := self.connections.get(player):
@@ -265,9 +318,59 @@ class Runtime:
             state_version=version,
         )
 
+    def _cancel_draft(self, room: Room, reason: str, side: Side) -> None:
+        if room.cancellation is None:
+            room.cancellation = DraftCancellation(reason, side, room.version + 1)
+            room.reconnect_deadlines.clear()
+
+    def _expire_draft(self, room: Room) -> None:
+        now = (self.clock or monotonic_ns)()
+        expired = [
+            (deadline, 0 if side is Side.WHITE else 1, side)
+            for side, deadline in room.reconnect_deadlines.items()
+            if now >= deadline
+        ]
+        if expired and room.cancellation is None:
+            self._cancel_draft(room, "RECONNECT_TIMEOUT", min(expired)[2])
+
+    def _publish_presence(self, room: Room) -> None:
+        now = (self.clock or monotonic_ns)()
+        for side in Side:
+            deadline = room.reconnect_deadlines.get(side)
+            payload = {
+                "player_side": side.value,
+                "connected": deadline is None,
+                "reconnect_remaining_ms": (
+                    None if deadline is None else max(0, deadline - now) // 1_000_000
+                ),
+            }
+            for player in (room.white, room.black):
+                self._emit(
+                    player,
+                    message("DraftPresence", payload, match_id=room.id, state_version=room.version),
+                )
+
     async def _publish(self, room: Room) -> None:
+        if room.cancellation is not None:
+            for player in (room.white, room.black):
+                if self.player_rooms.get(player) == room.id:
+                    self._emit(
+                        player,
+                        message(
+                            "MatchCancelled",
+                            {
+                                "reason": room.cancellation.reason,
+                                "player_side": room.cancellation.player_side.value,
+                            },
+                            match_id=room.id,
+                            state_version=room.version,
+                        ),
+                    )
+            self._staged_finals.add(room.id)
+            return
         game = room.game
         if game is None:
+            self._publish_presence(room)
             assert room.draft is not None
             for player in (room.white, room.black):
                 self._emit(
@@ -359,6 +462,7 @@ class Runtime:
             room.event_history.for_side(room.side(player)),
             room.identities,
         )
+        pending_availability: list[tuple[dict[str, Any], tuple[int, str, bool]]] = []
         for piece_view in payload["pieces"]:
             definition = (
                 game.hero_definition(piece_view["hero_id"])
@@ -373,29 +477,29 @@ class Runtime:
             entries = [(ability, False) for ability in definition.abilities]
             if owned:
                 copied = dict(state.mechanics.get(SPELLS).borrowed).get(piece_view["id"])
-                copied_definition = (
-                    game.ability_definition(copied.ability_id) if copied else None
-                )
+                copied_definition = game.ability_definition(copied.ability_id) if copied else None
                 if copied_definition is not None:
                     entries.append((copied_definition, True))
             for ability, borrowed in entries:
-                ready = (
-                    game.visible_ability_availability(
-                        room.side(player), piece_view["id"], ability.id, borrowed
+                ability_view = {
+                    "id": ability.id,
+                    "display_name": ability.display_name,
+                    "selection": ability.selection,
+                    "borrowed": borrowed,
+                    "available": False,
+                    "code": "WRONG_FIGURE_COLOR",
+                }
+                piece_view["abilities"].append(ability_view)
+                if owned:
+                    pending_availability.append(
+                        (ability_view, (piece_view["id"], ability.id, borrowed))
                     )
-                    if owned
-                    else ActionResult(False, "WRONG_FIGURE_COLOR")
-                )
-                piece_view["abilities"].append(
-                    {
-                        "id": ability.id,
-                        "display_name": ability.display_name,
-                        "selection": ability.selection,
-                        "borrowed": borrowed,
-                        "available": ready.accepted,
-                        "code": ready.code,
-                    }
-                )
+        readiness = game.visible_ability_availability_batch(
+            room.side(player), tuple(query for _, query in pending_availability)
+        )
+        for (ability_view, _), ready in zip(pending_availability, readiness, strict=True):
+            ability_view["available"] = ready.accepted
+            ability_view["code"] = ready.code
         if room.draft is not None:
             draft = room.draft.snapshot()
             payload["draft"] = {
@@ -506,6 +610,12 @@ class Runtime:
         return room.replay.record(room.game, command)
 
     async def _advance_room(self, room: Room) -> bool:
+        if room.cancellation is not None:
+            return True
+        if room.game is None:
+            self._expire_draft(room)
+            if room.cancellation is not None:
+                return True
         if room.game is not None:
             self._record_game(room, ReplayCommand("TICK"))
             return True
@@ -513,14 +623,18 @@ class Runtime:
         try:
             if room.draft_storage_failed:
                 await room.draft.checkpoint()
-            snapshot = await room.draft.tick()
+            snapshot = (
+                await room.draft.hold_clock()
+                if room.reconnect_deadlines
+                else await room.draft.tick()
+            )
         except (OSError, ValueError):
             logger.exception("Local draft persistence failed", extra={"match_id": room.id})
             self._draft_storage_error(room)
             return False
         room.draft_storage_failed = False
         self._refresh_storage_health()
-        if snapshot.phase is Phase.COMPLETE:
+        if snapshot.phase is Phase.COMPLETE and not room.reconnect_deadlines:
             # The completed transcript is durable before exposing the new match.
             await self._publish(room)
             room.game = Game(
@@ -588,10 +702,24 @@ class Runtime:
         if command.type in {"QueueJoin", "QueueLeave"}:
             await self._lobby(connection, command)
             return
+        if command.match_id is not None and command.match_id != room_id:
+            previous_room = self.rooms.get(command.match_id)
+            if previous_room is not None and player in (previous_room.white, previous_room.black):
+                previous_receipt = previous_room.receipts.get((player, command.request_id))
+                if previous_receipt is not None:
+                    fingerprint = json.dumps(command.model_dump(), sort_keys=True)
+                    connection.enqueue(
+                        previous_receipt[1]
+                        if previous_receipt[0] == fingerprint
+                        else self._receipt(command, False, "REQUEST_ID_CONFLICT")
+                    )
+                    return
         if command.match_id is None or command.match_id != room_id:
             connection.enqueue(self._receipt(command, False, "NOT_A_PARTICIPANT"))
             return
         room = self.rooms[command.match_id]
+        if room.game is None:
+            self._expire_draft(room)
         mutations = {
             "DraftBan",
             "DraftPick",
@@ -617,6 +745,31 @@ class Runtime:
                 if await self._advance_room(room):
                     await self._publish(room)
                 return
+        if room.cancellation is not None:
+            if command.type == "ResumeMatch":
+                Empty.model_validate(command.payload)
+                connection.enqueue(self._receipt(command, True, "RESUMED", room.version))
+            else:
+                connection.enqueue(self._receipt(command, False, "MATCH_CANCELLED", room.version))
+            await self._publish(room)
+            return
+        if command.type == "Resign" and room.game is None:
+            Empty.model_validate(command.payload)
+            if len(room.receipts) >= self.settings.command_cache_size:
+                connection.enqueue(self._receipt(command, False, "COMMAND_LIMIT_REACHED"))
+                return
+            if command.expected_version is None or command.expected_version != room.version:
+                receipt = self._receipt(command, False, "STALE_VERSION", room.version)
+            else:
+                self._cancel_draft(room, "DRAFT_RESIGNED", room.side(player))
+                receipt = self._receipt(command, True, "MATCH_CANCELLED", room.version)
+            room.receipts[(player, command.request_id)] = (
+                json.dumps(command.model_dump(), sort_keys=True),
+                receipt,
+            )
+            connection.enqueue(receipt)
+            await self._publish(room)
+            return
         if command.type == "ResumeMatch":
             Empty.model_validate(command.payload)
             if not await self._advance_room(room):
@@ -891,8 +1044,12 @@ class Runtime:
             # Transient storage failures are retryable with the original request ID.
             connection.enqueue(self._receipt(command, False, "LOCAL_STORAGE_UNAVAILABLE"))
             return
-        if room.game is not None:
+        if room.cancellation is not None:
+            receipt = self._receipt(command, False, "MATCH_CANCELLED", room.version)
+        elif room.game is not None:
             receipt = self._receipt(command, False, "DRAFT_FINISHED", room.version)
+        elif room.reconnect_deadlines:
+            receipt = self._receipt(command, False, "DRAFT_PAUSED", room.version)
         elif command.expected_version is None or command.expected_version != room.version:
             receipt = self._receipt(command, False, "STALE_VERSION", room.version)
         else:
@@ -944,7 +1101,11 @@ class Runtime:
                 return
         previous_room_id = self.player_rooms.get(player)
         if previous_room_id is not None and (
-            command.type != "QueueJoin" or not self.rooms[previous_room_id].locally_saved
+            command.type != "QueueJoin"
+            or not (
+                self.rooms[previous_room_id].locally_saved
+                or self.rooms[previous_room_id].cancellation is not None
+            )
         ):
             receipt = self._receipt(command, False, "ALREADY_IN_MATCH")
         elif command.type == "QueueLeave":

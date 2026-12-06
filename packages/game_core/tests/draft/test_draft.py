@@ -210,7 +210,7 @@ def test_preparation_placement_validation_changes_and_autofill() -> None:
     assert draft.placement_targets(Side.WHITE, "PUDGE") == ()
     fill(draft)
     selected = draft.snapshot()
-    assert selected.preparation_ns == PREPARATION_NS
+    assert selected.preparation_ns == PREPARATION_NS == 60 * NS
     hero = selected.rosters[Side.WHITE][0]
     cells = draft.placement_targets(Side.WHITE, hero)
     assert cells
@@ -220,11 +220,13 @@ def test_preparation_placement_validation_changes_and_autofill() -> None:
     assert draft.clear_placement(Side.WHITE, hero).accepted
     assert not draft.snapshot().assignments
     assert draft.place(Side.WHITE, hero, cells[-1]).accepted
-    clock.now = 14 * NS
+    clock.now = 15 * NS
+    assert draft.tick().phase is Phase.PREPARATION
+    clock.now = 59 * NS
     assert draft.tick().phase is Phase.PREPARATION
     with pytest.raises(ValueError, match="Preparation"):
         draft.completed_draft()
-    clock.now = 15 * NS
+    clock.now = 60 * NS
     assert draft.place(Side.WHITE, hero, cells[0]).code == "WRONG_PHASE"
     result = draft.completed_draft()
     assert len(result.assignments) == 10 and result.assignments[cells[-1]] == hero
@@ -324,3 +326,47 @@ def test_fork_after_completion_shares_only_immutable_values_and_does_not_read_cl
     assert draft.snapshot() == before
     with pytest.raises(TypeError):
         completed.assignments[Position(0, 0)] = "PUDGE"  # type: ignore[index]
+
+
+@pytest.mark.parametrize("stage", ["action", "reserve", "preparation", "complete"])
+def test_hold_clock_preserves_budgets_phase_history_and_recovery(stage: str) -> None:
+    clock = Clock()
+    draft = MatchDraft(clock)
+    if stage in {"preparation", "complete"}:
+        fill(draft)
+        clock.now = 5 * NS if stage == "preparation" else PREPARATION_NS
+    else:
+        clock.now = 5 * NS if stage == "action" else 25 * NS
+    draft.tick()
+    frozen = draft.snapshot()
+    recovery = draft.export_state()
+    for _ in range(3):
+        clock.now += 1000 * NS
+        assert draft.hold_clock() == frozen
+        assert draft.export_state() == recovery
+    assert draft.fork().snapshot() == frozen
+    restored = MatchDraft.restore_state(draft.export_state(), clock=clock)
+    assert restored.snapshot() == frozen
+    assert draft.tick() == frozen
+    clock.now += NS
+    advanced = draft.tick()
+    if stage == "action":
+        assert advanced.action_ns == frozen.action_ns - NS
+    elif stage == "reserve":
+        assert advanced.reserve_ns[Side.WHITE] == frozen.reserve_ns[Side.WHITE] - NS
+    elif stage == "preparation":
+        assert advanced.preparation_ns == frozen.preparation_ns - NS
+    else:
+        assert advanced == frozen
+
+
+def test_hold_clock_rejects_backwards_clock_without_changing_draft() -> None:
+    clock = Clock()
+    draft = MatchDraft(clock)
+    clock.now = 5 * NS
+    draft.tick()
+    frozen = draft.snapshot()
+    clock.now -= 1
+    with pytest.raises(ValueError, match="backwards"):
+        draft.hold_clock()
+    assert draft.snapshot() == frozen

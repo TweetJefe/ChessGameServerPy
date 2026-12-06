@@ -17,7 +17,7 @@ from mobachess_core.state.models import ActionResult, Position, Side
 
 ACTION_NS = 20_000_000_000
 RESERVE_NS = 60_000_000_000
-PREPARATION_NS = 15_000_000_000
+PREPARATION_NS = 60_000_000_000
 ORDER = tuple(
     Step(Side.WHITE if side == "W" else Side.BLACK, Kind.BAN if kind == "B" else Kind.PICK)
     for side, kind in (
@@ -136,6 +136,17 @@ class MatchDraft:
 
     def tick(self) -> DraftSnapshot:
         self._advance(self._now())
+        return self.snapshot()
+
+    def hold_clock(self) -> DraftSnapshot:
+        """Discard time since the last sample, preserving every draft budget.
+
+        The application calls this throughout a network pause, including before
+        resuming normal tick/commands. It never advances actions or preparation.
+        """
+        previous = self._last_read
+        now = self._now()
+        self._started += now - previous
         return self.snapshot()
 
     def _advance(self, time: int) -> None:

@@ -10,6 +10,15 @@ from ..match.identities import RecipientIdentities
 from ..match.visibility import RecipientEventHistory
 from ..result_delivery.domain import FinalMatchResult
 
+DRAFT_RECONNECT_NS = 45_000_000_000
+
+
+@dataclass(frozen=True)
+class DraftCancellation:
+    reason: str
+    player_side: Side
+    version: int
+
 
 @dataclass
 class Room:
@@ -19,6 +28,8 @@ class Room:
     game: Game | None
     draft: DraftService | None = None
     draft_storage_failed: bool = False
+    cancellation: DraftCancellation | None = None
+    reconnect_deadlines: dict[Side, int] = field(default_factory=dict)
     rules_scope: str = ""
     replay: ReplayRecorder | None = None
     receipts: dict[tuple[str, str], tuple[str, dict[str, Any]]] = field(default_factory=dict)
@@ -32,6 +43,8 @@ class Room:
 
     @property
     def version(self) -> int:
+        if self.cancellation is not None:
+            return self.cancellation.version
         if self.game is not None:
             return self.game.snapshot().version
         assert self.draft is not None

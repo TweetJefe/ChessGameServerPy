@@ -362,8 +362,8 @@ def test_draft_preparation_manual_placement_and_completed_cache_survive_recovery
     fresh = Clock(100_000_000_000)
     restored = MatchDraft.restore_state(roundtrip(draft.export_state()), clock=fresh)
     assert restored.snapshot() == draft.snapshot()
-    clock.now += 8_000_000_000
-    fresh.now += 8_000_000_000
+    clock.now += 53_000_000_000
+    fresh.now += 53_000_000_000
     assert restored.completed_draft() == draft.completed_draft()
     again = MatchDraft.restore_state(roundtrip(restored.export_state()), clock=Clock(4))
     assert again.snapshot() == restored.snapshot()

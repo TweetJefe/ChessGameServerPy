@@ -125,7 +125,7 @@ def test_draft_transition_starts_game_replay_at_real_initial_board(tmp_path: Pat
         match, av, bv = draft_join(a, b)
         assert app.state.runtime.rooms[match].replay is None
         av, bv, _, _ = select_all(a, b, match, av, bv)
-        now[0] = 15 * NS
+        now[0] = 60 * NS
         assert test.portal is not None
         test.portal.call(app.state.runtime.tick)
         until(a, "MatchStarted")

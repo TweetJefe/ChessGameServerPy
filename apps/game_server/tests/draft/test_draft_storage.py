@@ -92,7 +92,7 @@ async def test_completion_cannot_bypass_durable_transition(tmp_path: Path) -> No
     assert service.snapshot().phase is Phase.PREPARATION
     before = service.snapshot()
     store.broken = True
-    now[0] += 15_000_000_000
+    now[0] += 60_000_000_000
     with pytest.raises(OSError):
         await service.completed_draft()
     assert service.snapshot() == before
@@ -194,7 +194,7 @@ async def test_structural_version_and_placement_wait_for_successful_storage(tmp_
     assert service.version == 18 and store.writes == writes
     assert (await service.clear_placement(Side.WHITE, hero)).accepted
     assert service.version == 19
-    now[0] = 15_000_000_000
+    now[0] = 60_000_000_000
     await service.completed_draft()
     assert service.version == 20
     await service.tick()
@@ -288,7 +288,7 @@ async def test_preparation_view_only_offers_own_placements_and_keeps_both_assign
             )
         ]
     )
-    assert white["clocks"]["preparation_ms"] == 15000
+    assert white["clocks"]["preparation_ms"] == 60000
 
 
 @pytest.mark.asyncio

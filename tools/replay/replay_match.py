@@ -35,7 +35,7 @@ def read_replay(path: Path) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--room-directory", type=Path, help="Каталог с runtime.json")
+    source.add_argument("--room-directory", type=Path, help="Каталог с runtime.json и runtime.wal")
     source.add_argument("--replay-file", type=Path, help="Отдельный файл replay")
     parser.add_argument("--match-id", help="ID комнаты; необязателен при единственной партии")
     parser.add_argument(
@@ -47,7 +47,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         input_path = args.replay_file or args.room_directory / "runtime.json"
         outputs = [p.resolve() for p in (args.export, args.snapshot) if p is not None]
-        if len(set(outputs)) != len(outputs) or input_path.resolve() in outputs:
+        inputs = {input_path.resolve()}
+        if args.room_directory is not None:
+            inputs.add((args.room_directory / "runtime.wal").resolve())
+        if len(set(outputs)) != len(outputs) or inputs.intersection(outputs):
             raise ValueError("Output must not overwrite input or another output")
         match_id = args.match_id
         if args.replay_file is not None:

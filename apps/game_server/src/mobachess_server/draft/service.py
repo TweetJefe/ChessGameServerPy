@@ -164,6 +164,19 @@ class DraftService:
         await self._transition(advance)
         return self.snapshot()
 
+    @complete_before_cancel
+    async def hold_clock(self) -> DraftSnapshot:
+        """Reanchor a paused clock without writing unchanged draft history.
+
+        The room checkpoint persists these anchors. No accepted action or
+        transcript changes here, even when the initial archive save failed.
+        """
+        async with self._lock:
+            candidate = self._draft.fork()
+            snapshot = candidate.hold_clock()
+            self._draft = candidate
+            return snapshot
+
     async def ban(self, side: Side, hero: str) -> ActionResult:
         return await self._transition(lambda draft: draft.ban(side, hero))
 
