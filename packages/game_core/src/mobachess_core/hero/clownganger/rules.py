@@ -1,0 +1,18 @@
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ClowngangerRules:
+    box_cooldown: int = 3
+    box_turns: int = 1
+    illusion_turns: int = 2
+    ultimate_captures: int = 1
+
+    def __post_init__(self) -> None:
+        if (
+            self.box_cooldown < 0
+            or self.box_turns < 1
+            or self.illusion_turns < 1
+            or self.ultimate_captures < 0
+        ):
+            raise ValueError("Invalid Clownganger rules")

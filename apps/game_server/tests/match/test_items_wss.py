@@ -1,0 +1,288 @@
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from mobachess_core.core.game import Game
+from mobachess_core.economy.gold import GOLD, GoldState
+from mobachess_core.hero.faun.mechanic import FAUN, FaunState, Invisibility
+from mobachess_core.hero.moleminer.mines import MINES, MineCell, MineState
+from mobachess_core.items.state import ITEMS, BoardItem, ItemState
+from mobachess_core.mechanic.storage import MechanicStates
+from mobachess_core.replay.engine import replay
+from mobachess_core.state.models import (
+    Body,
+    ClockSnapshot,
+    GameSnapshot,
+    Outcome,
+    Piece,
+    Position,
+    Side,
+)
+from mobachess_server.app import create_app
+from mobachess_server.match.view_builder import PlayerViewBuilder
+from mobachess_server.match.views import ViewerContext
+from mobachess_server.room import runtime as runtime_module
+from support.settings import settings
+from support.ws import authenticate, command, join, until
+
+
+def item_game() -> Game:
+    return Game.from_pieces(
+        (
+            Piece(1, Side.WHITE, Body.KING, Position(0, 0)),
+            Piece(2, Side.BLACK, Body.KING, Position(7, 7)),
+            Piece(3, Side.WHITE, Body.ROOK, Position(2, 2)),
+            Piece(4, Side.BLACK, Body.ROOK, Position(5, 5)),
+        ),
+        mechanics=MechanicStates().with_state(GOLD, GoldState(white_halves=100, black_halves=100)),
+        clock=lambda: 0,
+        castling_rights=frozenset(),
+    )
+
+
+def inventories(snapshot: dict[str, Any]) -> dict[int, list[str | None]]:
+    return {
+        entry["piece_id"]: entry["slots"] for entry in snapshot["payload"]["items"]["inventories"]
+    }
+
+
+def test_buy_query_use_dedup_private_inventory_recovery_and_replay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runtime_module, "create_game", lambda *_: item_game())
+    config = settings(tmp_path)
+    first = create_app(config, clock=lambda: 0)
+    with (
+        TestClient(first) as client,
+        client.websocket_connect("/ws") as a,
+        client.websocket_connect("/ws") as b,
+    ):
+        match, version = join(a, b)
+        buy = command(
+            "BuyItem",
+            {"piece_id": 3, "item_id": "WITHERED_BRANCH"},
+            match_id=match,
+            expected_version=version,
+        )
+        a.send_json(buy)
+        buy_receipt = until(a, "CommandResult", buy["request_id"])
+        assert buy_receipt["payload"]["accepted"], buy_receipt
+        own, other = until(a, "Snapshot"), until(b, "Snapshot")
+        assert inventories(own)[3] == ["WITHERED_BRANCH", None, None]
+        assert inventories(other)[3] == ["WITHERED_BRANCH", None, None]
+        debit = own["payload"]["economy"]["history"][-1]
+        assert (debit["kind"], debit["total_halves"]) == ("PURCHASE", -2)
+        assert other["payload"]["economy"]["history"] == []
+        assert {entry["item_id"] for entry in own["payload"]["items"]["catalog"]} == {
+            "WITHERED_BRANCH",
+            "GINSENGS_ROOT",
+            "PIRATES_SIGHT",
+            "LOST_TELESCOPE",
+            "KINGS_IMMUNITY",
+            "POCKET_WARRIOR",
+        }
+        a.send_json(buy)
+        assert until(a, "CommandResult", buy["request_id"]) == buy_receipt
+        assert until(a, "Snapshot")["state_version"] == own["state_version"]
+        until(b, "Snapshot")
+        query = command("GetItemTargets", {"piece_id": 3, "slot": 0}, match_id=match)
+        a.send_json(query)
+        targets = until(a, "ItemTargets", query["request_id"])
+        assert targets["payload"]["targets"]
+        assert targets["payload"]["piece_id"] == 3 and targets["payload"]["slot"] == 0
+        assert targets["state_version"] == own["state_version"]
+        until(a, "Snapshot")
+        until(b, "Snapshot")
+        use = command(
+            "UseItem",
+            {"piece_id": 3, "slot": 0, "target": targets["payload"]["targets"][0]},
+            match_id=match,
+            expected_version=own["state_version"],
+        )
+        a.send_json(use)
+        use_receipt = until(a, "CommandResult", use["request_id"])
+        assert use_receipt["payload"]["accepted"], use_receipt
+        final = until(a, "Snapshot")
+        until(b, "Snapshot")
+        assert inventories(final)[3] == [None, None, None]
+        assert len(final["payload"]["items"]["branches"]) == 1
+        room = first.state.runtime.rooms[match]
+        doc = room.replay.export_state()
+        assert sum(entry["command"]["kind"] == "BUY_ITEM" for entry in doc["entries"]) == 1
+        assert sum(entry["command"]["kind"] == "USE_ITEM" for entry in doc["entries"]) == 1
+        assert replay(doc).export_state() == room.game.export_state()
+    second = create_app(config, clock=lambda: 0)
+    with TestClient(second) as client, client.websocket_connect("/ws") as a:
+        authenticate(a, "alice-local")
+        a.send_json(command("ResumeMatch", match_id=match))
+        assert until(a, "Snapshot") == final
+        a.send_json(use)
+        assert until(a, "CommandResult", use["request_id"]) == use_receipt
+        assert until(a, "Snapshot") == final
+        room = second.state.runtime.rooms[match]
+        assert (
+            sum(
+                entry["command"]["kind"] == "USE_ITEM"
+                for entry in room.replay.export_state()["entries"]
+            )
+            == 1
+        )
+        assert replay(room.replay.export_state()).export_state() == room.game.export_state()
+
+
+@pytest.mark.parametrize(
+    "kind,payload",
+    [
+        ("BuyItem", {"piece_id": True, "item_id": "WITHERED_BRANCH"}),
+        ("BuyItem", {"piece_id": 3, "item_id": []}),
+        ("UseItem", {"piece_id": 3, "slot": True}),
+        ("UseItem", {"piece_id": 3, "slot": 3}),
+        ("GetItemTargets", {"piece_id": 3, "slot": -1}),
+        ("DestroySight", {"piece_id": 3, "target": {"row": 8, "column": 0}}),
+    ],
+)
+def test_invalid_item_commands_leave_board_and_storage_healthy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, payload: dict[str, Any]
+) -> None:
+    monkeypatch.setattr(runtime_module, "create_game", lambda *_: item_game())
+    app = create_app(settings(tmp_path), clock=lambda: 0)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/ws") as a,
+        client.websocket_connect("/ws") as b,
+    ):
+        match, version = join(a, b)
+        before = app.state.runtime.rooms[match].game.export_state()
+        request = command(kind, payload, match_id=match, expected_version=version)
+        a.send_json(request)
+        assert (
+            until(a, "CommandResult", request["request_id"])["payload"]["code"] == "INVALID_PAYLOAD"
+        )
+        assert app.state.runtime.rooms[match].game.export_state() == before
+        assert client.get("/health/ready").status_code == 200
+
+
+def test_item_mutations_require_current_version_owner_and_replay_denials(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runtime_module, "create_game", lambda *_: item_game())
+    app = create_app(settings(tmp_path), clock=lambda: 0)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/ws") as a,
+        client.websocket_connect("/ws") as b,
+    ):
+        match, version = join(a, b)
+        before = app.state.runtime.rooms[match].game.export_state()
+        for kind, payload, expected in [
+            ("BuyItem", {"piece_id": 3, "item_id": "WITHERED_BRANCH"}, version - 1),
+            ("BuyItem", {"piece_id": 4, "item_id": "WITHERED_BRANCH"}, version),
+            ("UseItem", {"piece_id": 3, "slot": 0}, version),
+            ("DestroySight", {"piece_id": 3, "target": {"row": 2, "column": 3}}, version),
+        ]:
+            request = command(kind, payload, match_id=match, expected_version=expected)
+            a.send_json(request)
+            result = until(a, "CommandResult", request["request_id"])
+            assert not result["payload"]["accepted"]
+            until(a, "Snapshot")
+            until(b, "Snapshot")
+            assert app.state.runtime.rooms[match].game.export_state() == before
+        room = app.state.runtime.rooms[match]
+        kinds = {entry["command"]["kind"] for entry in room.replay.export_state()["entries"]}
+        assert {"BUY_ITEM", "USE_ITEM", "DESTROY_SIGHT"} <= kinds
+        assert replay(room.replay.export_state()).export_state() == before
+
+
+def test_destroy_revealed_sight_is_stationary_deduplicated_and_replayed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def game_with_sights(*_: Any) -> Game:
+        game = item_game()
+        state = game.export_state()
+        from dataclasses import replace
+
+        mechanics = state.snapshot.mechanics.with_state(
+            ITEMS,
+            ItemState(
+                sights=(
+                    BoardItem(Side.WHITE, Position(1, 2), 7),
+                    BoardItem(Side.BLACK, Position(2, 3), 7),
+                )
+            ),
+        )
+        return Game.restore_state(
+            replace(state, snapshot=replace(state.snapshot, mechanics=mechanics)), clock=lambda: 0
+        )
+
+    monkeypatch.setattr(runtime_module, "create_game", game_with_sights)
+    app = create_app(settings(tmp_path), clock=lambda: 0)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/ws") as a,
+        client.websocket_connect("/ws") as b,
+    ):
+        match, version = join(a, b)
+        query = command(
+            "GetSightTargets", {"piece_id": 3}, match_id=match, expected_version=version
+        )
+        a.send_json(query)
+        targets = until(a, "SightTargets", query["request_id"])
+        assert targets["state_version"] == version
+        assert targets["payload"] == {"piece_id": 3, "targets": [{"row": 2, "column": 3}]}
+        before = until(a, "Snapshot")
+        assert not before["payload"]["move_used"]
+        until(b, "Snapshot")
+        strike = command(
+            "DestroySight",
+            {"piece_id": 3, "target": {"row": 2, "column": 3}},
+            match_id=match,
+            expected_version=version,
+        )
+        a.send_json(strike)
+        receipt = until(a, "CommandResult", strike["request_id"])
+        assert receipt["payload"]["accepted"], receipt
+        final = until(a, "Snapshot")
+        until(b, "Snapshot")
+        assert final["payload"]["move_used"]
+        assert next(p for p in final["payload"]["pieces"] if p["id"] == 3)["position"] == {
+            "row": 2,
+            "column": 2,
+        }
+        assert len(final["payload"]["items"]["sights"]) == 1
+        a.send_json(strike)
+        assert until(a, "CommandResult", strike["request_id"]) == receipt
+        assert until(a, "Snapshot") == final
+        room = app.state.runtime.rooms[match]
+        doc = room.replay.export_state()
+        assert sum(entry["command"]["kind"] == "DESTROY_SIGHT" for entry in doc["entries"]) == 1
+        assert replay(doc).export_state() == room.game.export_state()
+
+
+@pytest.mark.parametrize("revealed", [False, True])
+def test_sight_visibility_applies_to_board_mines_and_public_events(revealed: bool) -> None:
+    pieces = (
+        Piece(1, Side.WHITE, Body.KING, Position(0, 0)),
+        Piece(2, Side.BLACK, Body.KING, Position(7, 7)),
+        Piece(3, Side.BLACK, Body.KNIGHT, Position(5, 5), "FAUN"),
+        Piece(4, Side.BLACK, Body.PAWN, Position(6, 6), "MOLEMINER"),
+    )
+    mechanics = MechanicStates().with_state(FAUN, FaunState(invisible=((3, Invisibility(1, 5)),)))
+    mechanics = mechanics.with_state(MINES, MineState(cells=((Position(4, 5), MineCell(4, 1)),)))
+    if revealed:
+        mechanics = mechanics.with_state(
+            ITEMS, ItemState(sights=(BoardItem(Side.WHITE, Position(4, 4), 7),))
+        )
+    snapshot = GameSnapshot(
+        1,
+        pieces,
+        Side.WHITE,
+        1,
+        False,
+        ClockSnapshot(1, 1, Side.WHITE),
+        Outcome(),
+        mechanics=mechanics,
+    )
+    payload = PlayerViewBuilder().build(snapshot, ViewerContext("alice", Side.WHITE))
+    assert (3 in {piece["id"] for piece in payload["pieces"]}) is revealed
+    assert bool(payload["terrain"]["mines"]) is revealed
