@@ -99,7 +99,7 @@ def test_summon_trees_egg_hatch_mass_moves_and_resume(
         born = cast(white, black, 4, "SUMMON_YAGA")
         assert piece(born, 10)["hero_id"] == "BABA_YAGA"
         assert piece(born, 10)["position"] == {"row": 1, "column": 3}
-        assert born["payload"]["life"]["yagas"][0]["expires_after_turn"] == 7
+        assert born["payload"]["life"]["yagas"][0]["expires_after_turn"] == 9
         returned = move(white, black, 3, 4, 3)
         assert piece(returned, 3)["position"] == {"row": 2, "column": 2}
         assert any(e["effect_type"] == "phoenix.return" for e in returned["payload"]["events"])
@@ -127,10 +127,10 @@ def test_summon_trees_egg_hatch_mass_moves_and_resume(
         hatched = act(white, black, "EndTurn")
         assert piece(hatched, 3)["hero_id"] == "SUPERNOVA"
         assert piece(hatched, 3)["body"] == "ARCHBISHOP"
-        assert piece(hatched, 10)["hero_id"] == "IZBA"
-        assert piece(hatched, 10)["body"] == "ROOK"
+        assert piece(hatched, 10)["hero_id"] == "BABA_YAGA"
+        assert piece(hatched, 10)["body"] == "PAWN"
         assert hatched["payload"]["life"]["eggs"] == []
-        assert hatched["payload"]["life"]["yagas"][0]["transformed"]
+        assert not hatched["payload"]["life"]["yagas"][0]["transformed"]
         move(black, white, 2, 7, 7)
         expired = act(black, white, "EndTurn")
         assert expired["payload"]["life"]["vines"] == []
@@ -139,7 +139,10 @@ def test_summon_trees_egg_hatch_mass_moves_and_resume(
         pulled = cast(white, black, 3, "supernova.pull", 5, 4)
         assert piece(pulled, 6)["position"] == {"row": 4, "column": 3}
         assert piece(pulled, 3)["ultimate_charge"] == 1
-        act(white, black, "EndTurn")
+        matured = act(white, black, "EndTurn")
+        assert piece(matured, 10)["hero_id"] == "IZBA"
+        assert piece(matured, 10)["body"] == "ROOK"
+        assert matured["payload"]["life"]["yagas"][0]["transformed"]
         move(black, white, 2, 7, 6)
         act(black, white, "EndTurn")
         shuffled = cast(white, black, 3, "supernova.shuffle", 4, 3)

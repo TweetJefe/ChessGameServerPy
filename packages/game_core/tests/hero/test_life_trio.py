@@ -51,7 +51,7 @@ def test_summon_preview_is_pure_and_deadline_uses_actual_active_side() -> None:
     assert before.mechanics.get(SUMMONS).records == ()
     record = first.context.mechanics.get(SUMMONS).records[0]
     assert record.id == 5 and record.source_id == 3
-    assert record.transforms_after_turn == 6
+    assert record.transforms_after_turn == 8
     assert first.context.pieces[2].status is PieceStatus.CAPTURED
 
 

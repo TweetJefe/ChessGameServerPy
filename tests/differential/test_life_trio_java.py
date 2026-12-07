@@ -252,7 +252,7 @@ def test_life_trio_match_executable_java(scenario, observations):
             faun(),
             bolotnik(),
             moleminer(),
-            izba(IzbaRules(1, 1) if custom else IzbaRules()),
+            izba(IzbaRules(1, 1) if custom else IzbaRules(lifetime_turns=3)),
             BABA_YAGA,
             leshy(
                 LeshyRules(1, 1, 1, 1, 1)
