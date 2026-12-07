@@ -18,7 +18,7 @@ class PhoenixHero(ResourceHero):
             "PHOENIX",
             Body.KNIGHT,
             "phoenix.rebirth",
-            0,
+            rules.return_cooldown,
             rules.ultimate_captures,
             "phoenix.rebirth",
             frozenset((Body.KNIGHT, Body.EGG)),

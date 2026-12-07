@@ -255,7 +255,10 @@ def test_life_trio_match_executable_java(scenario, observations):
             izba(IzbaRules(1, 1) if custom else IzbaRules()),
             BABA_YAGA,
             leshy(LeshyRules(1, 1, 1, 1, 1) if custom else LeshyRules()),
-            phoenix(PhoenixRules(1, 1) if custom else PhoenixRules()),
+            # Зафиксированный Java-эталон предшествует КД пассивки после первого плейтеста.
+            phoenix(
+                PhoenixRules(1, 1, return_cooldown=0) if custom else PhoenixRules(return_cooldown=0)
+            ),
             supernova(SupernovaRules(1, 0, 2, 3, 2) if custom else SupernovaRules()),
         )
     )

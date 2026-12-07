@@ -44,11 +44,16 @@ def test_illusion_projection_has_no_origin_order_or_historical_identity_link() -
     owner = builder.build(state, ViewerContext("bob", Side.BLACK), identities=identities)
     assert next(p for p in owner["pieces"] if p["id"] == 10)["is_illusion"]
     assert next(p for p in owner["pieces"] if p["id"] == 10)["hero_id"] == "ILLUSION"
-    assert game.move(Side.WHITE, 3, Position(3, 4)).accepted
+    # DISPLACE now needs four own turns after its first cast.
+    assert game.move(Side.WHITE, 1, Position(0, 1)).accepted
+    assert game.end_turn(Side.WHITE).accepted
+    assert game.move(Side.BLACK, 2, Position(6, 6)).accepted
+    assert game.end_turn(Side.BLACK).accepted
+    assert game.move(Side.WHITE, 3, Position(1, 3)).accepted
     assert game.cast(Side.WHITE, 3, "DISPLACE", Position(3, 6), Position(4, 6)).accepted
     middle = view()
     moved = next(
-        e for e in middle["events"] if e["ability_id"] == "DISPLACE" and e["turn_number"] == 7
+        e for e in middle["events"] if e["ability_id"] == "DISPLACE" and e["turn_number"] == 9
     )
     assert moved["target_id"] == source_alias
     frozen_event = deepcopy(moved)

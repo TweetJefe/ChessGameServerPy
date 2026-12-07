@@ -18,7 +18,9 @@ def definition(rules: PhoenixRules = PhoenixRules()) -> HeroDefinition:
         PhoenixHero(rules),
         lifecycle_hooks=(lifecycle,),
         context_validators=(validate,),
-        settled_entry_hooks=(returned,),
+        settled_entry_hooks=(
+            lambda before, context, events: returned(before, context, events, rules),
+        ),
         revival_hooks=(
             lambda context, corpse: (
                 RevivalPlan(

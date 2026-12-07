@@ -2,11 +2,16 @@ from dataclasses import replace
 
 from mobachess_core.hero.context import HeroActionContext
 from mobachess_core.hero.effect import HeroEffect
+from mobachess_core.hero.phoenix.rules import PhoenixRules
+from mobachess_core.sandbox.policy import SANDBOX
 from mobachess_core.state.models import Body, GameEvent, PieceStatus
 
 
 def returned(
-    before: HeroActionContext, context: HeroActionContext, events: tuple[GameEvent, ...]
+    before: HeroActionContext,
+    context: HeroActionContext,
+    events: tuple[GameEvent, ...],
+    rules: PhoenixRules = PhoenixRules(),
 ) -> HeroEffect:
     move = next((e for e in events if e.kind == "MOVE"), None)
     if move is None or move.actor_id is None or move.target_id is None:
@@ -18,6 +23,10 @@ def returned(
         original is None
         or original.hero_id != "PHOENIX"
         or original.body is not Body.KNIGHT
+        or (
+            original.cooldown > 0
+            and context.resource_ready(original, "ABILITY_COOLDOWN") != "SUCCESS"
+        )
         or original.potted
         or context.blocks(original, "PASSIVES")
         or victim is None
@@ -32,7 +41,13 @@ def returned(
     ):
         return HeroEffect()
     return HeroEffect(
-        updates=(replace(actor, position=move.from_position),),
+        updates=(
+            replace(
+                actor,
+                position=move.from_position,
+                cooldown=0 if context.mechanics.get(SANDBOX).enabled else rules.return_cooldown,
+            ),
+        ),
         events=(
             GameEvent(
                 0,

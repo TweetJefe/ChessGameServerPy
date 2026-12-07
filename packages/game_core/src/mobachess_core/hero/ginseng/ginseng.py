@@ -27,7 +27,12 @@ class GinsengHero(ResourceHero):
 
     def initialize(self, actor: Piece) -> Piece:
         if actor.starting_color is None and actor.position is not None:
-            return replace(actor, starting_color=(actor.position.row + actor.position.column) % 2)
+            return replace(
+                actor,
+                starting_color=(actor.position.row + actor.position.column) % 2,
+                cooldown=actor.cooldown
+                or (self.rules.displacement_cooldown if self.rules.starts_on_cooldown else 0),
+            )
         return actor
 
     def requests(

@@ -24,9 +24,11 @@ from mobachess_core.hero.clownganger.mechanic import CLOWN, ClownState, Illusion
 from mobachess_core.hero.ebisu.luck import EBISU_LUCK, EbisuLuckState
 from mobachess_core.hero.ebisu.rules import EbisuRules
 from mobachess_core.hero.faun.mechanic import FAUN, Cloud, FaunState, Invisibility
+from mobachess_core.hero.ginseng.rules import GinsengRules
 from mobachess_core.hero.leshy.mechanic import LESHY, LeshyState, Tree, Vine
 from mobachess_core.hero.moleminer.mines import MINES, Blast, MineCell, MineState, Trigger
 from mobachess_core.hero.phoenix.mechanic import PHOENIX, Incubation, PhoenixState
+from mobachess_core.hero.phoenix.rules import PhoenixRules
 from mobachess_core.hero.shiva.mechanic import SHIVA, Lotus, ShivaState
 from mobachess_core.hero.sunwukong.mechanic import WUKONG, Form, Origin, WukongState
 from mobachess_core.hero.supernova.mechanic import SUPERNOVA, Placement, SupernovaState
@@ -297,9 +299,21 @@ class _Encoder(_Budget):
                     f.name: self.value(getattr(value, f.name), depth + 1)
                     for f in fields(value)
                     if not (
-                        type(value) is EbisuRules
-                        and f.name == "luck_ultimate"
-                        and not value.luck_ultimate
+                        (
+                            type(value) is EbisuRules
+                            and f.name == "luck_ultimate"
+                            and not value.luck_ultimate
+                        )
+                        or (
+                            type(value) is GinsengRules
+                            and f.name == "starts_on_cooldown"
+                            and not value.starts_on_cooldown
+                        )
+                        or (
+                            type(value) is PhoenixRules
+                            and f.name == "return_cooldown"
+                            and value.return_cooldown == 0
+                        )
                     )
                 },
             }
@@ -390,9 +404,33 @@ class _Decoder(_Budget):
             legacy_ebisu = (
                 cls is EbisuRules and type(raw) is dict and set(raw) == expected - {"luck_ultimate"}
             )
-            if cls is None or type(raw) is not dict or (set(raw) != expected and not legacy_ebisu):
+            legacy_phoenix = (
+                cls is PhoenixRules
+                and type(raw) is dict
+                and set(raw) == expected - {"return_cooldown"}
+            )
+            legacy_ginseng = (
+                cls is GinsengRules
+                and type(raw) is dict
+                and set(raw) == expected - {"starts_on_cooldown"}
+            )
+            if (
+                cls is None
+                or type(raw) is not dict
+                or (
+                    set(raw) != expected
+                    and not legacy_ebisu
+                    and not legacy_phoenix
+                    and not legacy_ginseng
+                )
+            ):
                 raise ValueError("Unknown recovery type or fields")
             field_values = {name: self.value(value, depth + 1) for name, value in raw.items()}
+            if legacy_ginseng:
+                field_values["starts_on_cooldown"] = False
+            if legacy_phoenix:
+                # Старые архивы сохраняют баланс до КД возврата, а не получают новый default.
+                field_values["return_cooldown"] = 0
             hints = _HINTS[cls]
             if any(not _matches(value, hints[name]) for name, value in field_values.items()):
                 raise ValueError("Wrong recovery field type")

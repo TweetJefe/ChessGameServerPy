@@ -16,9 +16,12 @@ from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN
 from mobachess_core.hero.clownganger.mechanic import CLOWN
 from mobachess_core.hero.faun.mechanic import FAUN
+from mobachess_core.hero.ginseng.definition import definition as ginseng_definition
+from mobachess_core.hero.ginseng.rules import GinsengRules
 from mobachess_core.hero.leshy.mechanic import LESHY
 from mobachess_core.hero.moleminer.mines import MINES
 from mobachess_core.hero.phoenix.mechanic import PHOENIX
+from mobachess_core.hero.registry import HeroRegistry
 from mobachess_core.hero.shiva.mechanic import SHIVA, ShivaState, reveals
 from mobachess_core.hero.sunwukong.mechanic import WUKONG, WukongState
 from mobachess_core.hero.supernova.mechanic import SUPERNOVA, SupernovaState
@@ -29,7 +32,20 @@ from mobachess_core.mechanic.storage import MechanicStates
 from mobachess_core.mechanic.summoning import SUMMONS, SummonState
 from mobachess_core.state.models import Body, GameMode, Piece, PieceStatus, Position, Side
 from mobachess_core.turn.state import TURN_FLOW
-from support.legacy_heroes import legacy_ebisu_registry as default_registry
+from support.legacy_heroes import legacy_ebisu_registry
+
+
+def default_registry():
+    # Исторический эталон до первого плейтеста: КД 3, без стартовой перезарядки.
+    return HeroRegistry(
+        tuple(
+            ginseng_definition(GinsengRules(3, 2, starts_on_cooldown=False))
+            if d.id == "GINSENG"
+            else d
+            for d in legacy_ebisu_registry().definitions
+        )
+    )
+
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/final_five_java_commands.ndjson"
 ROWS = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8-sig").splitlines()]

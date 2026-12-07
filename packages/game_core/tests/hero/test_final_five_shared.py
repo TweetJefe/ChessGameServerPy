@@ -44,7 +44,7 @@ def test_displacement_preserves_target_identity_resources_and_rejects_atomically
     assert result.context is not None
     actual = {v.id: v for v in result.context.pieces}
     assert actual[4] == replace(target, position=sq("e5"))
-    assert actual[3].cooldown == 3
+    assert actual[3].cooldown == 4
 
 
 def test_copy_remembers_latest_success_and_requires_next_own_turn() -> None:

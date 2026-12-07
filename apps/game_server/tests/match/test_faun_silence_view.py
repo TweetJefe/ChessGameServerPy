@@ -26,7 +26,7 @@ def test_cloud_only_silences_nonimmune_enemies(side, friendly, immune, source_al
         (
             Piece(1, Side.WHITE, Body.KING, Position(0, 0)),
             Piece(2, Side.BLACK, Body.KING, Position(7, 7)),
-            Piece(3, side, Body.BISHOP, Position(3, 3), "GINSENG"),
+            Piece(3, side, Body.BISHOP, Position(3, 3), "GINSENG", starting_color=0),
             source,
         ),
         active=side,

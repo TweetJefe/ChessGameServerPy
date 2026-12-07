@@ -132,8 +132,9 @@ def test_telescope_extends_targets_for_native_and_borrowed(
 
 
 def test_telescope_two_stage_displace_extends_first_selection_only() -> None:
+    # Тактическая позиция: стартовая перезарядка уже закончилась.
     match = game(
-        p(3, W, Body.BISHOP, "c3", "GINSENG"),
+        replace(p(3, W, Body.BISHOP, "c3", "GINSENG"), starting_color=0),
         p(4, B, Body.PAWN, "g3"),
         items=ItemState(inventory=(EquippedItem(3, 0, "LOST_TELESCOPE"),)),
     )
@@ -358,7 +359,7 @@ def test_immunity_blocks_hostile_cloud_and_friendly_cloud_never_silences(
         (
             p(1, W, Body.KING, "a1"),
             p(2, B, Body.KING, "h8"),
-            p(3, W, Body.BISHOP, "d4", "GINSENG"),
+            replace(p(3, W, Body.BISHOP, "d4", "GINSENG"), starting_color=0),
             p(4, source_side, Body.KNIGHT, "g6", "FAUN"),
         ),
         clock=lambda: 0,

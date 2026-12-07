@@ -21,7 +21,13 @@ def create_game(settings: Settings, clock: Callable[[], int] | None = None) -> G
                 Piece(1, Side.WHITE, Body.KING, Position(0, 0)),
                 Piece(2, Side.BLACK, Body.KING, Position(7, 7)),
                 Piece(
-                    3, Side.WHITE, Body.BISHOP, Position(2, 2), hero_id="GINSENG", ultimate_charge=2
+                    3,
+                    Side.WHITE,
+                    Body.BISHOP,
+                    Position(2, 2),
+                    hero_id="GINSENG",
+                    ultimate_charge=2,
+                    starting_color=0,  # Prepared tactical demo, not a fresh match.
                 ),
                 Piece(4, Side.WHITE, Body.PAWN, Position(1, 3), hero_id="STRIX", ultimate_charge=2),
                 Piece(5, Side.WHITE, Body.ROOK, Position(3, 0), hero_id="SHIVA", ultimate_charge=2),
