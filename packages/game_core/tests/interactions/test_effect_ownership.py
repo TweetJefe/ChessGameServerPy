@@ -32,7 +32,7 @@ def test_public_borrowed_forest_survives_hatching_recovery_and_verified_replay()
             piece(1, W, Body.KING, "a1"),
             piece(2, B, Body.KING, "h8"),
             piece(3, W, Body.BISHOP, "g2", "GINSENG", 2),
-            piece(5, B, Body.PAWN, "d5", "LESHY", 1),
+            piece(5, B, Body.PAWN, "d5", "LESHY", 2),
             piece(6, B, Body.PAWN, "h2"),
             piece(7, B, Body.KNIGHT, "f7", "PHOENIX", 1),
             piece(8, B, Body.PAWN, "f3"),

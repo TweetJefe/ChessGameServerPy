@@ -65,7 +65,7 @@ def create_game(settings: Settings, clock: Callable[[], int] | None = None) -> G
                     3, Side.WHITE, Body.KNIGHT, Position(2, 2), hero_id="PHOENIX", ultimate_charge=1
                 ),
                 Piece(4, Side.WHITE, Body.ROOK, Position(3, 0), hero_id="IZBA", ultimate_charge=2),
-                Piece(5, Side.BLACK, Body.PAWN, Position(5, 5), hero_id="LESHY", ultimate_charge=1),
+                Piece(5, Side.BLACK, Body.PAWN, Position(5, 5), hero_id="LESHY", ultimate_charge=2),
                 Piece(6, Side.BLACK, Body.PAWN, Position(5, 4)),
                 Piece(7, Side.WHITE, Body.PAWN, Position(5, 6)),
                 Piece(8, Side.BLACK, Body.PAWN, Position(4, 3)),

@@ -254,7 +254,11 @@ def test_life_trio_match_executable_java(scenario, observations):
             moleminer(),
             izba(IzbaRules(1, 1) if custom else IzbaRules()),
             BABA_YAGA,
-            leshy(LeshyRules(1, 1, 1, 1, 1) if custom else LeshyRules()),
+            leshy(
+                LeshyRules(1, 1, 1, 1, 1)
+                if custom
+                else LeshyRules(vine_turns=3, ultimate_captures=1)
+            ),
             # Зафиксированный Java-эталон предшествует КД пассивки после первого плейтеста.
             phoenix(
                 PhoenixRules(1, 1, return_cooldown=0) if custom else PhoenixRules(return_cooldown=0)

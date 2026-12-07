@@ -4,10 +4,10 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class LeshyRules:
     vine_length: int = 3
-    vine_turns: int = 3
+    vine_turns: int = 2
     vine_cooldown: int = 4
     tree_turns: int = 2
-    ultimate_captures: int = 1
+    ultimate_captures: int = 2
 
     def __post_init__(self) -> None:
         if not (

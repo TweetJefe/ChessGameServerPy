@@ -202,7 +202,7 @@ def test_immunity_skips_chain_secondary_target_and_new_enemy_forest() -> None:
     lightning = match.snapshot().mechanics.get(LIGHTNING)
     assert lightning.count(3, 4) == 1 and lightning.count(3, 5) == 0
     match = game(
-        p(3, W, Body.PAWN, "d4", "LESHY", 1),
+        p(3, W, Body.PAWN, "d4", "LESHY", 2),
         p(4, B, Body.PAWN, "e4"),
         p(5, W, Body.PAWN, "c4"),
         items=ItemState(immunities=((4, 5), (5, 5))),
