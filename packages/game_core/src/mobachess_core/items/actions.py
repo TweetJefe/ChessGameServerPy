@@ -34,6 +34,8 @@ def prepare_purchase(context: Context, side: Side, piece_id: int, item_id: str) 
     items = context.mechanics.get(ITEMS)
     if item_id == "WITHERED_BRANCH" and not items.remaining_branches(side):
         return Prepared("OUT_OF_STOCK")
+    if item_id == "POCKET_WARRIOR" and not items.remaining_warriors(side):
+        return Prepared("OUT_OF_STOCK")
     slot = next((s for s in range(SLOTS) if items.get_slot(piece_id, s) is None), None)
     if slot is None:
         return Prepared("INVENTORY_FULL")
@@ -139,6 +141,7 @@ def prepare_use(
             if len(pieces) >= 100_000 or new_id >= 1 << 63:
                 return Prepared("PIECE_LIMIT")
             pieces[new_id] = Piece(new_id, side, Body.PAWN, target)
+            updated = replace(updated, resting_pawns=updated.resting_pawns + ((new_id, turn + 2),))
             summoned = replace(context, mechanics=context.mechanics.with_state(ITEMS, updated))
             return engine.settle_item_summon(summoned, pieces, side, new_id)
     return Prepared(

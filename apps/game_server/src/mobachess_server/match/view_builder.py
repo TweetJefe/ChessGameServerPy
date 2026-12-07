@@ -141,6 +141,7 @@ class PlayerViewBuilder:
                     and not piece.potted
                     and not piece.boxed_through_turn
                     and not piece.stunned_through_turn
+                    and not context.blocks(piece, "ORDINARY_MOVE")
                     and piece.id not in tree_ids
                     and not (piece.body is not Body.KING and piece.position in vine_cells)
                     and clown.can_move(piece.id, state.turn_number, state.move_used, pieces),

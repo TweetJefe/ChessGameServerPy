@@ -123,7 +123,9 @@ def test_pocket_warrior_uses_empty_neighbour_and_preserves_move_and_spell_budget
     assert (spawned.side, spawned.body, spawned.hero_id) == (W, Body.PAWN, None)
     assert not match.snapshot().ability_used and not match.snapshot().move_used
     assert match.end_turn(W).code == "MOVE_REQUIRED"
-    assert match.move(W, spawned.id, sq("d5")).accepted
+    assert not match.legal_moves(W, spawned.id)
+    assert match.move(W, spawned.id, sq("d5")).code == "ROOTED"
+    assert match.move(W, 3, sq("c4")).accepted
     assert match.buy_item(W, 3, "PIRATES_SIGHT").code == "PURCHASE_LIMIT_REACHED"
     assert match.end_turn(W).accepted
     advance(match, 2, "g8")

@@ -596,7 +596,7 @@ class Game:
 
     def _prune_items(self) -> None:
         items = self._mechanics.get(ITEMS)
-        if items.inventory or items.roots or items.immunities:
+        if items.inventory or items.roots or items.immunities or items.resting_pawns:
             living = {
                 p.id
                 for p in (*self._board.values(), *self._hidden.values())
@@ -908,7 +908,7 @@ class Game:
         self._active = self._active.opponent
         self._turn += 1
         items = self._mechanics.get(ITEMS)
-        if items.branches or items.sights or items.immunities:
+        if items.branches or items.sights or items.immunities or items.resting_pawns:
             remaining = items.expire(self._turn)
             if remaining != items:
                 self._mechanics = self._mechanics.with_state(ITEMS, remaining)

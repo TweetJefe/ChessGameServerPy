@@ -60,16 +60,15 @@ def test_one_item_use_cannot_rescue_queen_mate_regardless_of_gold(side: Side, go
 
 
 @pytest.mark.parametrize("side", list(Side))
-def test_legacy_unlimited_rules_keep_two_pocket_warrior_rescue_executable(side: Side) -> None:
+def test_even_unlimited_item_uses_cannot_rescue_mate_with_fresh_pawns(side: Side) -> None:
     game = position("queen", side, 12, limits=False)
-    row = 0 if side is Side.WHITE else 7
-    assert game.buy_item(side, 1, "POCKET_WARRIOR").accepted
-    assert game.use_item(side, 1, 0, Position(row, 1)).accepted
-    assert game.buy_item(side, 4, "POCKET_WARRIOR").accepted
-    assert game.use_item(side, 4, 0, Position(row, 2)).accepted
-    assert game.move(side, 5, Position(1 if side is Side.WHITE else 6, 1)).accepted
-    assert not game._in_check(game._context(), side)
-    assert game.snapshot().move_used
+    before = game.export_state()
+    # The former rescue required a newly summoned pawn to capture immediately.
+    assert not game._finishable(game._context(), side, False, True)
+    assert game.buy_item(side, 1, "POCKET_WARRIOR").code == "NO_LEGAL_CONTINUATION"
+    assert game.export_state() == before
+    game._evaluate()
+    assert game.snapshot().outcome.reason == "CHECKMATE"
 
 
 @pytest.mark.parametrize("side", list(Side))

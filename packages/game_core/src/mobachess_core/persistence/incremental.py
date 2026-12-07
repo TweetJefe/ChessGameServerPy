@@ -15,6 +15,7 @@ from typing import Any
 from weakref import WeakValueDictionary
 
 from mobachess_core.hero.ebisu.rules import EbisuRules
+from mobachess_core.items.state import ItemState
 from mobachess_core.mechanic.storage import MechanicKey, MechanicStates
 from mobachess_core.persistence import codec
 
@@ -128,7 +129,15 @@ class StateEncoder:
                         raise ValueError("Wrong recovery dataclass field type")
                     if known is not None:
                         known.checked.add(hint)
-                if not (type(value) is EbisuRules and field.name == "luck_ultimate" and not item):
+                if not (
+                    (type(value) is EbisuRules and field.name == "luck_ultimate" and not item)
+                    or (
+                        type(value) is ItemState
+                        and field.name
+                        in {"white_warriors_bought", "black_warriors_bought", "resting_pawns"}
+                        and not item
+                    )
+                ):
                     raw[field.name] = child(item)
                     encoded = children[-1]
                     if encoded.immutable:

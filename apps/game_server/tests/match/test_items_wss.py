@@ -332,3 +332,74 @@ def test_root_adds_one_charge_and_network_retry_does_not_add_another(
             room.game.ability_availability(Side.WHITE, 3, "CLAY_POT").code == "ULTIMATE_NOT_READY"
         )
         assert replay(room.replay.export_state()).export_state() == room.game.export_state()
+
+
+def test_pocket_warrior_last_purchase_and_summon_are_idempotent_over_wss(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def last_warrior_game() -> Game:
+        return Game.from_pieces(
+            (
+                Piece(1, Side.WHITE, Body.KING, Position(0, 0)),
+                Piece(2, Side.BLACK, Body.KING, Position(7, 7)),
+                Piece(3, Side.WHITE, Body.ROOK, Position(3, 3)),
+            ),
+            clock=lambda: 0,
+            castling_rights=frozenset(),
+            mechanics=MechanicStates()
+            .with_state(GOLD, GoldState(white_halves=100))
+            .with_state(ITEMS, ItemState(white_warriors_bought=2)),
+        )
+
+    monkeypatch.setattr(runtime_module, "create_game", lambda *_: last_warrior_game())
+    app = create_app(settings(tmp_path), clock=lambda: 0)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/ws") as white,
+        client.websocket_connect("/ws") as black,
+    ):
+        match, version = join(white, black)
+        buy = command(
+            "BuyItem",
+            {"piece_id": 3, "item_id": "POCKET_WARRIOR"},
+            match_id=match,
+            expected_version=version,
+        )
+        white.send_json(buy)
+        receipt = until(white, "CommandResult", buy["request_id"])
+        assert receipt["payload"]["accepted"], receipt
+        own = until(white, "Snapshot")
+        enemy = until(black, "Snapshot")
+        assert own["payload"]["items"]["pocket_warrior_stock"] == 0
+        assert enemy["payload"]["items"]["pocket_warrior_stock"] == 3
+        white.send_json(buy)
+        assert until(white, "CommandResult", buy["request_id"]) == receipt
+        assert until(white, "Snapshot") == own
+        use = command(
+            "UseItem",
+            {"piece_id": 3, "slot": 0, "target": {"row": 3, "column": 4}},
+            match_id=match,
+            expected_version=own["state_version"],
+        )
+        white.send_json(use)
+        receipt = until(white, "CommandResult", use["request_id"])
+        assert receipt["payload"]["accepted"], receipt
+        own = until(white, "Snapshot")
+        until(black, "Snapshot")
+        pawn = next(p for p in own["payload"]["pieces"] if p["body"] == "PAWN")
+        assert not pawn["move_available"]
+        white.send_json(use)
+        assert until(white, "CommandResult", use["request_id"]) == receipt
+        assert until(white, "Snapshot") == own
+        move = command(
+            "MovePiece",
+            {"piece_id": pawn["id"], "destination": {"row": 4, "column": 4}},
+            match_id=match,
+            expected_version=own["state_version"],
+        )
+        white.send_json(move)
+        refused = until(white, "CommandResult", move["request_id"])
+        assert not refused["payload"]["accepted"]
+        assert refused["payload"]["code"] == "ROOTED"
+        room = app.state.runtime.rooms[match]
+        assert replay(room.replay.export_state()).export_state() == room.game.export_state()

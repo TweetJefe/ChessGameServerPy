@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
-from mobachess_core.items.catalog import BRANCH_LIMIT, CATALOG, SLOTS
+from mobachess_core.items.catalog import BRANCH_LIMIT, CATALOG, POCKET_WARRIOR_LIMIT, SLOTS
 from mobachess_core.mechanic.storage import MechanicKey
 from mobachess_core.state.models import REMOVED, Piece, Position, Side
 
@@ -48,6 +48,9 @@ class ItemState:
     white_branches_bought: int = 0
     black_branches_bought: int = 0
     mud_survivors: tuple[tuple[int, Position], ...] = ()
+    white_warriors_bought: int = 0
+    black_warriors_bought: int = 0
+    resting_pawns: tuple[tuple[int, int], ...] = ()
 
     def __post_init__(self) -> None:
         if (
@@ -59,6 +62,12 @@ class ItemState:
                 i < 1 or not (0 <= square.row < 8 and 0 <= square.column < 8)
                 for i, square in self.mud_survivors
             )
+            or any(
+                not 0 <= n <= POCKET_WARRIOR_LIMIT
+                for n in (self.white_warriors_bought, self.black_warriors_bought)
+            )
+            or len(dict(self.resting_pawns)) != len(self.resting_pawns)
+            or any(i < 1 or end < 1 for i, end in self.resting_pawns)
             or any(i < 1 for i in self.roots)
             or any(i < 1 or end < 1 for i, end in self.immunities)
             or len(dict(self.immunities)) != len(self.immunities)
@@ -71,14 +80,19 @@ class ItemState:
 
     def validate_position(self, pieces: Iterable[Piece], turn: int) -> None:
         living = {p.id: p for p in pieces if p.status not in REMOVED}
-        owned = {i.piece_id for i in self.inventory} | self.roots | dict(self.immunities).keys()
+        owned = (
+            {i.piece_id for i in self.inventory}
+            | self.roots
+            | dict(self.immunities).keys()
+            | dict(self.resting_pawns).keys()
+        )
         if (
             not owned <= living.keys()
             or any(
                 i not in living or living[i].position != square for i, square in self.mud_survivors
             )
             or any(b.expires_on_turn <= turn for b in (*self.branches, *self.sights))
-            or any(end <= turn for _, end in self.immunities)
+            or any(end <= turn for _, end in (*self.immunities, *self.resting_pawns))
             or any(
                 p.position in self.obstacles() for p in living.values() if p.position is not None
             )
@@ -92,11 +106,25 @@ class ItemState:
         used = self.white_branches_bought if side is Side.WHITE else self.black_branches_bought
         return BRANCH_LIMIT - used
 
+    def remaining_warriors(self, side: Side) -> int:
+        used = self.white_warriors_bought if side is Side.WHITE else self.black_warriors_bought
+        return POCKET_WARRIOR_LIMIT - used
+
+    def movement_restrictions(self, piece_id: int, turn: int) -> frozenset[str]:
+        return (
+            frozenset({"ORDINARY_MOVE"})
+            if any(i == piece_id and turn < end for i, end in self.resting_pawns)
+            else frozenset()
+        )
+
     def equip(self, item: EquippedItem, side: Side) -> "ItemState":
         branch = item.item_id == "WITHERED_BRANCH"
+        warrior = item.item_id == "POCKET_WARRIOR"
         return replace(
             self,
             inventory=self.inventory + (item,),
+            white_warriors_bought=self.white_warriors_bought + int(warrior and side is Side.WHITE),
+            black_warriors_bought=self.black_warriors_bought + int(warrior and side is Side.BLACK),
             white_branches_bought=self.white_branches_bought + int(branch and side is Side.WHITE),
             black_branches_bought=self.black_branches_bought + int(branch and side is Side.BLACK),
         )
@@ -144,6 +172,7 @@ class ItemState:
             branches=tuple(b for b in self.branches if b.expires_on_turn > turn),
             sights=tuple(s for s in self.sights if s.expires_on_turn > turn),
             immunities=tuple(v for v in self.immunities if v[1] > turn),
+            resting_pawns=tuple(v for v in self.resting_pawns if v[1] > turn),
         )
 
     def retain_holders(self, living: set[int]) -> "ItemState":
@@ -151,6 +180,7 @@ class ItemState:
             self,
             inventory=tuple(i for i in self.inventory if i.piece_id in living),
             roots=self.roots & living,
+            resting_pawns=tuple(v for v in self.resting_pawns if v[0] in living),
             mud_survivors=tuple(v for v in self.mud_survivors if v[0] in living),
             immunities=tuple(v for v in self.immunities if v[0] in living),
         )

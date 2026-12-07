@@ -150,7 +150,8 @@ class HeroRegistry:
                 p.id,
                 frozenset(
                     r for d in self.definitions for h in d.restriction_hooks for r in h(context, p)
-                ),
+                )
+                | mechanics.get(ITEMS).movement_restrictions(p.id, turn),
             )
             for p in pieces.values()
         )

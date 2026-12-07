@@ -300,6 +300,12 @@ class _Encoder(_Budget):
                     for f in fields(value)
                     if not (
                         (
+                            type(value) is ItemState
+                            and f.name
+                            in {"white_warriors_bought", "black_warriors_bought", "resting_pawns"}
+                            and not getattr(value, f.name)
+                        )
+                        or (
                             type(value) is EbisuRules
                             and f.name == "luck_ultimate"
                             and not value.luck_ultimate
@@ -401,6 +407,13 @@ class _Decoder(_Budget):
             cls = _TYPES.get(data["$type"]) if type(data["$type"]) is str else None
             raw = data["fields"]
             expected = {f.name for f in fields(cls)} if cls is not None else set()
+            legacy_items = (
+                cls is ItemState
+                and type(raw) is dict
+                and expected - {"white_warriors_bought", "black_warriors_bought", "resting_pawns"}
+                <= set(raw)
+                <= expected
+            )
             legacy_ebisu = (
                 cls is EbisuRules and type(raw) is dict and set(raw) == expected - {"luck_ultimate"}
             )
@@ -419,6 +432,7 @@ class _Decoder(_Budget):
                 or type(raw) is not dict
                 or (
                     set(raw) != expected
+                    and not legacy_items
                     and not legacy_ebisu
                     and not legacy_phoenix
                     and not legacy_ginseng

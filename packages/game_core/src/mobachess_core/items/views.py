@@ -86,6 +86,7 @@ def item_view(
             for key, item in CATALOG.items()
         ],
         "branch_stock": items.remaining_branches(side),
+        "pocket_warrior_stock": items.remaining_warriors(side),
         "purchase_used": active and not limits.can_purchase(snapshot.turn_number),
         "item_use_used": active and not limits.can_use(snapshot.turn_number),
         "inventories": [
