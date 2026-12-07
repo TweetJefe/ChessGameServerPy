@@ -110,9 +110,13 @@ def prepare_use(
     updated = items.consume(equipped)
     turn = context.turn_number
     if item_id == "GINSENGS_ROOT":
-        if items.has_root(piece_id):
+        charged = engine.registry.charge(actor)
+        if charged.ultimate_charge == actor.ultimate_charge:
             return Prepared("ITEM_EFFECT_ACTIVE")
-        updated = replace(updated, roots=items.roots | {piece_id})
+        context = replace(
+            context,
+            pieces=tuple(charged if p.id == piece_id else p for p in context.pieces),
+        )
     elif item_id == "KINGS_IMMUNITY":
         if items.immune(piece_id):
             return Prepared("ITEM_EFFECT_ACTIVE")

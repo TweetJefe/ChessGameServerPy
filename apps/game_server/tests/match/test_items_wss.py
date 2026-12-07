@@ -7,7 +7,7 @@ from mobachess_core.core.game import Game
 from mobachess_core.economy.gold import GOLD, GoldState
 from mobachess_core.hero.faun.mechanic import FAUN, FaunState, Invisibility
 from mobachess_core.hero.moleminer.mines import MINES, MineCell, MineState
-from mobachess_core.items.state import ITEMS, BoardItem, ItemState
+from mobachess_core.items.state import ITEMS, BoardItem, EquippedItem, ItemState
 from mobachess_core.mechanic.storage import MechanicStates
 from mobachess_core.replay.engine import replay
 from mobachess_core.state.models import (
@@ -286,3 +286,49 @@ def test_sight_visibility_applies_to_board_mines_and_public_events(revealed: boo
     payload = PlayerViewBuilder().build(snapshot, ViewerContext("alice", Side.WHITE))
     assert (3 in {piece["id"] for piece in payload["pieces"]}) is revealed
     assert bool(payload["terrain"]["mines"]) is revealed
+
+
+def test_root_adds_one_charge_and_network_retry_does_not_add_another(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def charged_game() -> Game:
+        return Game.from_pieces(
+            (
+                Piece(1, Side.WHITE, Body.KING, Position(0, 0)),
+                Piece(2, Side.BLACK, Body.KING, Position(7, 7)),
+                Piece(3, Side.WHITE, Body.BISHOP, Position(3, 3), "KIKIMORA"),
+            ),
+            mechanics=MechanicStates().with_state(
+                ITEMS, ItemState(inventory=(EquippedItem(3, 0, "GINSENGS_ROOT"),))
+            ),
+            clock=lambda: 0,
+            castling_rights=frozenset(),
+        )
+
+    monkeypatch.setattr(runtime_module, "create_game", lambda *_: charged_game())
+    app = create_app(settings(tmp_path), clock=lambda: 0)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/ws") as white,
+        client.websocket_connect("/ws") as black,
+    ):
+        match, version = join(white, black)
+        use = command(
+            "UseItem", {"piece_id": 3, "slot": 0}, match_id=match, expected_version=version
+        )
+        white.send_json(use)
+        receipt = until(white, "CommandResult", use["request_id"])
+        assert receipt["payload"]["accepted"], receipt
+        own = until(white, "Snapshot")
+        enemy = until(black, "Snapshot")
+        assert next(p for p in own["payload"]["pieces"] if p["id"] == 3)["ultimate_charge"] == 1
+        assert next(p for p in enemy["payload"]["pieces"] if p["id"] == 3)["ultimate_charge"] == 0
+        assert inventories(own)[3] == [None, None, None]
+        white.send_json(use)
+        assert until(white, "CommandResult", use["request_id"]) == receipt
+        assert until(white, "Snapshot") == own
+        room = app.state.runtime.rooms[match]
+        assert (
+            room.game.ability_availability(Side.WHITE, 3, "CLAY_POT").code == "ULTIMATE_NOT_READY"
+        )
+        assert replay(room.replay.export_state()).export_state() == room.game.export_state()
