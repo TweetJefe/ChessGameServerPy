@@ -7,10 +7,12 @@ class ClowngangerRules:
     box_turns: int = 1
     illusion_turns: int = 2
     ultimate_captures: int = 1
+    mobile_boxes: bool = True
 
     def __post_init__(self) -> None:
         if (
-            self.box_cooldown < 0
+            type(self.mobile_boxes) is not bool
+            or self.box_cooldown < 0
             or self.box_turns < 1
             or self.illusion_turns < 1
             or self.ultimate_captures < 0

@@ -14,7 +14,9 @@ from mobachess_core.core.game import Game
 from mobachess_core.creation.state import CREATION
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN
+from mobachess_core.hero.clownganger.definition import definition as clown_definition
 from mobachess_core.hero.clownganger.mechanic import CLOWN
+from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.faun.mechanic import FAUN
 from mobachess_core.hero.ginseng.definition import definition as ginseng_definition
 from mobachess_core.hero.ginseng.rules import GinsengRules
@@ -41,6 +43,8 @@ def default_registry():
         tuple(
             ginseng_definition(GinsengRules(3, 2, starts_on_cooldown=False))
             if d.id == "GINSENG"
+            else clown_definition(ClowngangerRules(mobile_boxes=False))
+            if d.id == "CLOWNGANGER"
             else d
             for d in legacy_ebisu_registry().definitions
         )

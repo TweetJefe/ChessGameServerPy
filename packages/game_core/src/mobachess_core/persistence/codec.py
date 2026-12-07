@@ -21,6 +21,7 @@ from mobachess_core.economy.gold import GOLD, BountyMark, GoldChange, GoldState
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN, MudCell, TerrainState
 from mobachess_core.hero.clownganger.mechanic import CLOWN, ClownState, Illusion
+from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.ebisu.luck import EBISU_LUCK, EbisuLuckState
 from mobachess_core.hero.ebisu.rules import EbisuRules
 from mobachess_core.hero.faun.mechanic import FAUN, Cloud, FaunState, Invisibility
@@ -306,6 +307,11 @@ class _Encoder(_Budget):
                             and not getattr(value, f.name)
                         )
                         or (
+                            type(value) is ClowngangerRules
+                            and f.name == "mobile_boxes"
+                            and not value.mobile_boxes
+                        )
+                        or (
                             type(value) is EbisuRules
                             and f.name == "luck_ultimate"
                             and not value.luck_ultimate
@@ -414,6 +420,11 @@ class _Decoder(_Budget):
                 <= set(raw)
                 <= expected
             )
+            legacy_clown = (
+                cls is ClowngangerRules
+                and type(raw) is dict
+                and set(raw) == expected - {"mobile_boxes"}
+            )
             legacy_ebisu = (
                 cls is EbisuRules and type(raw) is dict and set(raw) == expected - {"luck_ultimate"}
             )
@@ -432,6 +443,7 @@ class _Decoder(_Budget):
                 or type(raw) is not dict
                 or (
                     set(raw) != expected
+                    and not legacy_clown
                     and not legacy_items
                     and not legacy_ebisu
                     and not legacy_phoenix
@@ -440,6 +452,8 @@ class _Decoder(_Budget):
             ):
                 raise ValueError("Unknown recovery type or fields")
             field_values = {name: self.value(value, depth + 1) for name, value in raw.items()}
+            if legacy_clown:
+                field_values["mobile_boxes"] = False
             if legacy_ginseng:
                 field_values["starts_on_cooldown"] = False
             if legacy_phoenix:

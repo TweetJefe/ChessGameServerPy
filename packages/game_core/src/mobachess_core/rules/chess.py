@@ -181,7 +181,19 @@ def preview(
     castle = False
     capture_square = target
     legal = False
-    if piece.body is Body.PAWN:
+    if piece.boxed_through_turn:
+        if victim is not None:
+            return reject("BOXED")
+        legal = max(abs(dr), abs(dc)) == 1
+        if piece.body is Body.KING and any(
+            p.body is Body.KING
+            and p.side is not side
+            and p.position is not None
+            and max(abs(target.row - p.position.row), abs(target.column - p.position.column)) <= 1
+            for p in board.values()
+        ):
+            return reject("KING_IN_CHECK")
+    elif piece.body is Body.PAWN:
         direction = 1 if side is Side.WHITE else -1
         legal = (
             dc == 0
@@ -222,6 +234,7 @@ def preview(
                 and rook is not None
                 and rook.side is side
                 and rook.body is Body.ROOK
+                and not rook.boxed_through_turn
                 and all(
                     Position(home(side), c) not in board
                     for c in (range(5, 7) if king_side else range(1, 4))

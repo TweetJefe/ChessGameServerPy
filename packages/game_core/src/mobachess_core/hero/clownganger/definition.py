@@ -1,4 +1,5 @@
 from mobachess_core.hero.ability import AbilityDefinition
+from mobachess_core.hero.clownganger.box_reaction import BoxRestrictions
 from mobachess_core.hero.clownganger.clownganger import ClowngangerHero, IllusionHero
 from mobachess_core.hero.clownganger.illusion_reaction import (
     after_move,
@@ -34,7 +35,7 @@ def definition(rules: ClowngangerRules = ClowngangerRules()) -> HeroDefinition:
         lifecycle_hooks=(lifecycle,),
         context_validators=(validate,),
         move_guards=(move_guard,),
-        restriction_hooks=(attack_restriction,),
+        restriction_hooks=(attack_restriction, BoxRestrictions(rules)),
         move_interceptors=(move_interceptor,),
         capture_interceptors=(hit,),
         after_move_hooks=(after_move,),

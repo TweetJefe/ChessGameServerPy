@@ -56,15 +56,15 @@ class ActionEngine:
     ) -> Prepared:
         board = context.board
         actor = next((p for p in board.values() if p.id == actor_id), None)
-        if actor is not None and actor.side is side and actor.boxed_through_turn:
+        hero_context = self.registry.context(
+            {p.id: p for p in context.pieces}, context.turn_number, context.mechanics, side
+        )
+        if actor is not None and actor.side is side and hero_context.blocks(actor, "BOX_IMMOBILE"):
             return Prepared("BOXED")
         if actor is not None and actor.side is side and actor.potted:
             return Prepared("POTTED")
         if actor is not None and actor.side is side and actor.stunned_through_turn > 0:
             return Prepared("STUNNED")
-        hero_context = self.registry.context(
-            {p.id: p for p in context.pieces}, context.turn_number, context.mechanics, side
-        )
         if actor is not None and actor.side is side and hero_context.blocks(actor, "ORDINARY_MOVE"):
             return Prepared(
                 "PROTECTED_OBSTACLE" if hero_context.blocks(actor, "CAPTURE") else "ROOTED"

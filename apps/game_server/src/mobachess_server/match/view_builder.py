@@ -139,7 +139,7 @@ class PlayerViewBuilder:
                     and state.active is viewer.side
                     and piece.body not in (Body.EGG, Body.WARD)
                     and not piece.potted
-                    and not piece.boxed_through_turn
+                    and not context.blocks(piece, "BOX_IMMOBILE")
                     and not piece.stunned_through_turn
                     and not context.blocks(piece, "ORDINARY_MOVE")
                     and piece.id not in tree_ids
