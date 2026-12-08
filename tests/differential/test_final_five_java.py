@@ -24,7 +24,9 @@ from mobachess_core.hero.leshy.mechanic import LESHY
 from mobachess_core.hero.moleminer.mines import MINES
 from mobachess_core.hero.phoenix.mechanic import PHOENIX
 from mobachess_core.hero.registry import HeroRegistry
+from mobachess_core.hero.shiva.definition import definition as shiva_definition
 from mobachess_core.hero.shiva.mechanic import SHIVA, ShivaState, reveals
+from mobachess_core.hero.shiva.rules import ShivaRules
 from mobachess_core.hero.sunwukong.mechanic import WUKONG, WukongState
 from mobachess_core.hero.supernova.mechanic import SUPERNOVA, SupernovaState
 from mobachess_core.hero.zeus.lightning import LIGHTNING
@@ -45,6 +47,8 @@ def default_registry():
             if d.id == "GINSENG"
             else clown_definition(ClowngangerRules(mobile_boxes=False))
             if d.id == "CLOWNGANGER"
+            else shiva_definition(ShivaRules(lotus_cooldown=3, dispel=False))
+            if d.id == "SHIVA"
             else d
             for d in legacy_ebisu_registry().definitions
         )

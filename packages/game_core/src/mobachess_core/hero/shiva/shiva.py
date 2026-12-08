@@ -8,12 +8,14 @@ from mobachess_core.creation.state import (
     birth_attributes,
     eligible_corpse,
 )
+from mobachess_core.economy.gold import GOLD
 from mobachess_core.hero.ability import AbilityCost, AbilityRequest
 from mobachess_core.hero.base import ResourceHero
 from mobachess_core.hero.context import HeroActionContext
 from mobachess_core.hero.effect import HeroEffect
 from mobachess_core.hero.shiva.mechanic import SHIVA, Lotus
 from mobachess_core.hero.shiva.rules import ShivaRules
+from mobachess_core.hero.zeus.lightning import LIGHTNING
 from mobachess_core.items.state import ITEMS
 from mobachess_core.mechanic.summoning import SummonState
 from mobachess_core.state.models import Body, GameEvent, Piece, Position, Side
@@ -81,6 +83,8 @@ class ShivaHero(ResourceHero):
     def preview_available(self, context: HeroActionContext, request: AbilityRequest) -> HeroEffect:
         actor = context.pieces[request.actor_id]
         assert actor.position is not None
+        if request.ability_id == "shiva.lotus" and self.rules.dispel:
+            return self.dispel(context, request)
         state = context.mechanics.get(SHIVA)
         creation = context.mechanics.get(CREATION)
         updates: list[Piece] = []
@@ -220,4 +224,51 @@ class ShivaHero(ResourceHero):
             cost=cost,
             mechanics=mechanics,
             entries=tuple(p.id for p in updates),
+        )
+
+    def dispel(self, context: HeroActionContext, request: AbilityRequest) -> HeroEffect:
+        actor = context.pieces[request.actor_id]
+        target = next(
+            (
+                p
+                for p in context.pieces.values()
+                if p.position is not None and p.position == request.target
+            ),
+            None,
+        )
+        if target is None or target.side is not actor.side:
+            return HeroEffect("INVALID_ABILITY_TARGET")
+        assert actor.position is not None and target.position is not None
+        if max(
+            abs(actor.position.row - target.position.row),
+            abs(actor.position.column - target.position.column),
+        ) > context.spell_range(actor, self.rules.cast_radius):
+            return HeroEffect("ABILITY_OUT_OF_RANGE")
+        lightning = context.mechanics.get(LIGHTNING)
+        gold = context.mechanics.get(GOLD)
+        mechanics = context.mechanics.with_state(
+            LIGHTNING,
+            replace(
+                lightning, charges=tuple(c for c in lightning.charges if c.target_id != target.id)
+            ),
+        ).with_state(
+            GOLD, replace(gold, marks=tuple(m for m in gold.marks if m.target_id != target.id))
+        )
+        # Silence/root are currently terrain auras. Never remove the terrain or grant immunity.
+        return HeroEffect(
+            updates=(replace(target, stunned_through_turn=0, blind_turns=0),),
+            mechanics=mechanics,
+            cost=AbilityCost(cooldown=self.rules.lotus_cooldown),
+            events=(
+                GameEvent(
+                    0,
+                    "MECHANIC_EFFECT",
+                    0,
+                    actor.id,
+                    target.id,
+                    actor.position,
+                    target.position,
+                    effect_type="shiva.dispelled",
+                ),
+            ),
         )

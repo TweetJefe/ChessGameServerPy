@@ -16,6 +16,7 @@ from weakref import WeakValueDictionary
 
 from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.ebisu.rules import EbisuRules
+from mobachess_core.hero.shiva.rules import ShivaRules
 from mobachess_core.items.state import ItemState
 from mobachess_core.mechanic.storage import MechanicKey, MechanicStates
 from mobachess_core.persistence import codec
@@ -132,6 +133,7 @@ class StateEncoder:
                         known.checked.add(hint)
                 if not (
                     (type(value) is EbisuRules and field.name == "luck_ultimate" and not item)
+                    or (type(value) is ShivaRules and field.name == "dispel" and not item)
                     or (
                         type(value) is ClowngangerRules
                         and field.name == "mobile_boxes"

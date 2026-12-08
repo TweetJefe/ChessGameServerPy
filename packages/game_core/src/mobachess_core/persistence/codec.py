@@ -31,6 +31,7 @@ from mobachess_core.hero.moleminer.mines import MINES, Blast, MineCell, MineStat
 from mobachess_core.hero.phoenix.mechanic import PHOENIX, Incubation, PhoenixState
 from mobachess_core.hero.phoenix.rules import PhoenixRules
 from mobachess_core.hero.shiva.mechanic import SHIVA, Lotus, ShivaState
+from mobachess_core.hero.shiva.rules import ShivaRules
 from mobachess_core.hero.sunwukong.mechanic import WUKONG, Form, Origin, WukongState
 from mobachess_core.hero.supernova.mechanic import SUPERNOVA, Placement, SupernovaState
 from mobachess_core.hero.zeus.lightning import (
@@ -306,6 +307,7 @@ class _Encoder(_Budget):
                             in {"white_warriors_bought", "black_warriors_bought", "resting_pawns"}
                             and not getattr(value, f.name)
                         )
+                        or (type(value) is ShivaRules and f.name == "dispel" and not value.dispel)
                         or (
                             type(value) is ClowngangerRules
                             and f.name == "mobile_boxes"
@@ -420,6 +422,9 @@ class _Decoder(_Budget):
                 <= set(raw)
                 <= expected
             )
+            legacy_shiva = (
+                cls is ShivaRules and type(raw) is dict and set(raw) == expected - {"dispel"}
+            )
             legacy_clown = (
                 cls is ClowngangerRules
                 and type(raw) is dict
@@ -443,6 +448,7 @@ class _Decoder(_Budget):
                 or type(raw) is not dict
                 or (
                     set(raw) != expected
+                    and not legacy_shiva
                     and not legacy_clown
                     and not legacy_items
                     and not legacy_ebisu
@@ -452,6 +458,8 @@ class _Decoder(_Budget):
             ):
                 raise ValueError("Unknown recovery type or fields")
             field_values = {name: self.value(value, depth + 1) for name, value in raw.items()}
+            if legacy_shiva:
+                field_values["dispel"] = False
             if legacy_clown:
                 field_values["mobile_boxes"] = False
             if legacy_ginseng:

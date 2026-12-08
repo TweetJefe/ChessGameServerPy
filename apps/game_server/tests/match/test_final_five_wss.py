@@ -193,9 +193,9 @@ def test_five_native_borrowed_composite_revival_skip_and_privacy(
         act(white, black, "EndTurn")
         move(black, white, 2, 7, 5)
         act(black, white, "EndTurn")
-        lotus = cast(white, black, 5, "shiva.lotus", (4, 5))
-        assert piece(lotus, 13)["body"] == "WARD"
-        assert lotus["payload"]["final"]["lotuses"][0]["cells"]
+        dispelled = cast(white, black, 5, "shiva.lotus", (3, 6))
+        assert dispelled["payload"]["final"]["lotuses"] == []
+        assert any(e["effect_type"] == "shiva.dispelled" for e in dispelled["payload"]["events"])
         move(white, black, 5, 3, 7)
         act(white, black, "EndTurn")
         move(black, white, 2, 7, 6)
@@ -207,7 +207,7 @@ def test_five_native_borrowed_composite_revival_skip_and_privacy(
         assert final["payload"]["active_side"] == "WHITE"
         assert not final["payload"]["move_used"] and not final["payload"]["ability_used"]
         assert final["payload"]["final"]["pending_skip"] is None
-        assert len(final["payload"]["pieces"]) == 10
+        assert len(final["payload"]["pieces"]) == 9
         assert final["payload"]["economy"]["white_halves"] == 14
         assert final["payload"]["economy"]["black_halves"] == 6
         assert any(e["effect_type"] == "turnFlow.skipped" for e in final["payload"]["events"])

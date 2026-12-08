@@ -5,7 +5,10 @@ from mobachess_core.core.game import Game
 from mobachess_core.creation.state import CREATION
 from mobachess_core.hero.ability import AbilityRequest
 from mobachess_core.hero.defaults import default_registry
+from mobachess_core.hero.registry import HeroRegistry
+from mobachess_core.hero.shiva.definition import definition as shiva_definition
 from mobachess_core.hero.shiva.mechanic import SHIVA, ShivaState, reveals
+from mobachess_core.hero.shiva.rules import ShivaRules
 from mobachess_core.history.positions import POSITION_HISTORY, PositionFrame, PositionHistory
 from mobachess_core.mechanic.spells import SPELLS, BorrowedAbility, SpellState
 from mobachess_core.mechanic.storage import MechanicStates
@@ -125,8 +128,19 @@ def test_time_skip_gives_full_turn_and_records_intervening_begin_frame() -> None
     assert sum(e.effect_type == "turnFlow.skipped" for e in snap.events) == 1
 
 
+def lotus_registry():
+    return HeroRegistry(
+        tuple(
+            shiva_definition(ShivaRules(lotus_cooldown=3, dispel=False)) if d.id == "SHIVA" else d
+            for d in default_registry().definitions
+        )
+    )
+
+
 def test_lotus_is_created_with_origin_reveals_only_real_concealment_and_expires() -> None:
-    game = Game.from_pieces(board(p(3, W, Body.ROOK, "d4", "SHIVA")).pieces, clock=lambda: 0)
+    game = Game.from_pieces(
+        board(p(3, W, Body.ROOK, "d4", "SHIVA")).pieces, clock=lambda: 0, registry=lotus_registry()
+    )
     assert game.cast(W, 3, "shiva.lotus", sq("e4")).accepted
     snap = game.snapshot()
     ward = next(v for v in snap.pieces if v.body is Body.WARD)
@@ -245,7 +259,7 @@ def test_lotus_reveal_is_respected_by_visible_ability_queries() -> None:
         p(5, W, Body.ROOK, "e4", "SHIVA"),
     ).pieces
     mechanics = MechanicStates().with_state(FAUN, FaunState(invisible=((4, Invisibility(1, 10)),)))
-    game = Game.from_pieces(units, clock=lambda: 0, mechanics=mechanics)
+    game = Game.from_pieces(units, clock=lambda: 0, mechanics=mechanics, registry=lotus_registry())
     assert sq("f2") not in game.visible_ability_targets(W, 3, "LASER")
     assert game.cast(W, 5, "shiva.lotus", sq("f4")).accepted
     assert game.move(W, 1, sq("a2")).accepted and game.end_turn(W).accepted

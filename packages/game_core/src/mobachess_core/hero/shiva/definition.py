@@ -14,7 +14,13 @@ def definition(rules: ShivaRules = ShivaRules()) -> HeroDefinition:
         "Shiva",
         frozenset((Body.ROOK,)),
         (
-            AbilityDefinition("shiva.lotus", "LOTUS", event_target=False),
+            AbilityDefinition(
+                "shiva.lotus",
+                "Развеивание" if rules.dispel else "LOTUS",
+                event_target=rules.dispel,
+                allow_potted=rules.dispel,
+                allow_illusion=rules.dispel,
+            ),
             AbilityDefinition("shiva.rebirth", "REBIRTH", "NONE", event_target=False),
         ),
         ShivaHero(rules),
