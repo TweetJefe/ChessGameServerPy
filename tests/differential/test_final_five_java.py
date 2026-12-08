@@ -20,7 +20,11 @@ from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.faun.mechanic import FAUN
 from mobachess_core.hero.ginseng.definition import definition as ginseng_definition
 from mobachess_core.hero.ginseng.rules import GinsengRules
+from mobachess_core.hero.izba.definition import definition as izba_definition
+from mobachess_core.hero.izba.rules import IzbaRules
+from mobachess_core.hero.leshy.definition import definition as leshy_definition
 from mobachess_core.hero.leshy.mechanic import LESHY
+from mobachess_core.hero.leshy.rules import LeshyRules
 from mobachess_core.hero.moleminer.mines import MINES
 from mobachess_core.hero.phoenix.mechanic import PHOENIX
 from mobachess_core.hero.registry import HeroRegistry
@@ -49,6 +53,10 @@ def default_registry():
             if d.id == "CLOWNGANGER"
             else shiva_definition(ShivaRules(lotus_cooldown=3, dispel=False))
             if d.id == "SHIVA"
+            else leshy_definition(LeshyRules(vine_turns=3, ultimate_captures=1))
+            if d.id == "LESHY"
+            else izba_definition(IzbaRules(lifetime_turns=3))
+            if d.id == "IZBA"
             else d
             for d in legacy_ebisu_registry().definitions
         )

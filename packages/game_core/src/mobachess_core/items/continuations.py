@@ -114,7 +114,15 @@ def hopeless_king_contact(context: Context, side: Side, move_used: bool) -> bool
     """
     if any(p.hero_id is not None and p.status not in REMOVED for p in context.pieces) or any(
         key.name
-        not in {"economy", "items", "positionHistory", "turnIncome", "itemTurnLimits", "ebisuLuck"}
+        not in {
+            "economy",
+            "items",
+            "positionHistory",
+            "turnIncome",
+            "itemTurnLimits",
+            "ebisuLuck",
+            "bolotnikVolley",
+        }
         and value != key.default
         for key, value in context.mechanics.entries
     ):

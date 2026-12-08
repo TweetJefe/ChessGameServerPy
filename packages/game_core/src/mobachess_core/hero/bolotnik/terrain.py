@@ -93,6 +93,7 @@ def validate(context: HeroActionContext) -> None:
             and not context.magic_immune(occupant, owner)
             and not context.mechanics.get(ITEMS).is_mud_survivor(occupant.id, square)
             and not occupant.potted
+            and not occupant.boxed_through_turn
         ):
             raise ValueError("Unresolved enemy on mud")
     if any(

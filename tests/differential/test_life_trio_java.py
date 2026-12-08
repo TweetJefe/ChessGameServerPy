@@ -14,6 +14,7 @@ from mobachess_core.core.game import Game
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
 from mobachess_core.hero.ares.definition import definition as ares
 from mobachess_core.hero.bolotnik.definition import definition as bolotnik
+from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN
 from mobachess_core.hero.bountycrow.definition import definition as crow
 from mobachess_core.hero.chronomlin.definition import definition as chronomlin
@@ -250,7 +251,7 @@ def test_life_trio_match_executable_java(scenario, observations):
             chronomlin(),
             kikimora(),
             faun(),
-            bolotnik(),
+            bolotnik(BolotnikRules(ultimate_captures=2, random_ambush=False)),
             moleminer(),
             izba(IzbaRules(1, 1) if custom else IzbaRules(lifetime_turns=3)),
             BABA_YAGA,

@@ -7,8 +7,11 @@ from collections.abc import Callable
 
 import pytest
 from mobachess_core.core.game import Game
+from mobachess_core.hero.bolotnik.volley import BOLOTNIK_VOLLEY, BolotnikState
 from mobachess_core.hero.defaults import default_registry
+from mobachess_core.hero.ebisu.luck import EBISU_LUCK, EbisuLuckState
 from mobachess_core.mechanic.spells import SPELLS
+from mobachess_core.mechanic.storage import MechanicStates
 from mobachess_core.replay.engine import ReplayCommand, ReplayRecorder, replay
 from mobachess_core.state.models import Body, Piece, PieceStatus, Position, Side
 
@@ -17,7 +20,7 @@ def sq(value: str) -> Position:
     return Position(int(value[1]) - 1, ord(value[0]) - ord("a"))
 
 
-def mixed_game() -> Game:
+def mixed_game(seed: int = 0) -> Game:
     registry = default_registry()
     pieces = [Piece(1, Side.WHITE, Body.KING, sq("a1")), Piece(2, Side.BLACK, Body.KING, sq("h8"))]
     layout = {
@@ -65,7 +68,14 @@ def mixed_game() -> Game:
         (Side.BLACK, "d5"),
     ):
         pieces.append(Piece(len(pieces) + 1, side, Body.PAWN, sq(square)))
-    return Game.from_pieces(tuple(pieces), clock=lambda: 0, castling_rights=frozenset())
+    return Game.from_pieces(
+        tuple(pieces),
+        clock=lambda: 0,
+        castling_rights=frozenset(),
+        mechanics=MechanicStates()
+        .with_state(BOLOTNIK_VOLLEY, BolotnikState(seed))
+        .with_state(EBISU_LUCK, EbisuLuckState(seed)),
+    )
 
 
 @pytest.mark.parametrize("seed", [0, 7, 23, 61])
@@ -73,7 +83,7 @@ def test_seeded_interactions_keep_queries_recovery_and_replay_consistent(
     seed: int, record_property: Callable[[str, object], None]
 ) -> None:
     rng = random.Random(seed)
-    game = mixed_game()
+    game = mixed_game(seed)
     recorder = ReplayRecorder.begin(game)
     executed: Counter[str] = Counter()
     trace: list[dict[str, object]] = []

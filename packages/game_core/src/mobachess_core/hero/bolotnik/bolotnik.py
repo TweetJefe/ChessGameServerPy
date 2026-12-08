@@ -4,9 +4,12 @@ from mobachess_core.hero.ability import AbilityCost, AbilityRequest
 from mobachess_core.hero.base import ResourceHero
 from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN, MudCell, TerrainState
+from mobachess_core.hero.bolotnik.volley import BOLOTNIK_VOLLEY
+from mobachess_core.hero.bolotnik.volley_reaction import VolleyLanding
 from mobachess_core.hero.context import HeroActionContext
 from mobachess_core.hero.effect import HeroEffect
-from mobachess_core.state.models import Body, PieceStatus, Position
+from mobachess_core.items.state import ITEMS
+from mobachess_core.state.models import Body, GameEvent, PieceStatus, Position
 
 
 @dataclass(frozen=True, init=False)
@@ -28,6 +31,64 @@ class BolotnikHero(ResourceHero):
         actor = context.pieces[request.actor_id]
         assert actor.position is not None
         board = {p.position: p for p in context.pieces.values() if p.position is not None}
+        if request.ability_id == "AMBUSH" and self.rules.random_ambush:
+            radius = context.spell_range(actor, 3)
+            occupied = dict(context.mechanics.get(TERRAIN).cells)
+            branches = context.mechanics.get(ITEMS).obstacles()
+            candidates = tuple(
+                Position(row, column)
+                for row in range(
+                    max(0, actor.position.row - radius), min(7, actor.position.row + radius) + 1
+                )
+                for column in range(
+                    max(0, actor.position.column - radius),
+                    min(7, actor.position.column + radius) + 1,
+                )
+                if Position(row, column) != actor.position
+                and Position(row, column) not in branches
+                and (
+                    Position(row, column) not in board
+                    or board[Position(row, column)].body is not Body.KING
+                )
+                and (
+                    Position(row, column) not in occupied
+                    or occupied[Position(row, column)].owner_id == actor.id
+                )
+            )
+            if len(candidates) < 3:
+                return HeroEffect("NO_ABILITY_TARGETS")
+            destinations, state = context.mechanics.get(BOLOTNIK_VOLLEY).choose(candidates)
+            return HeroEffect(
+                cost=AbilityCost(ultimate_charge=self.rules.ultimate_captures),
+                mechanics=context.mechanics.with_state(BOLOTNIK_VOLLEY, state),
+                events=(
+                    GameEvent(
+                        0,
+                        "ABILITY_EFFECT",
+                        0,
+                        actor.id,
+                        from_position=actor.position,
+                        to_position=actor.position,
+                        ability_id="AMBUSH",
+                        effect_type="bolotnik.volley",
+                        effect_attributes=(
+                            ("origin", f"{actor.position.row},{actor.position.column}"),
+                            ("destinations", ";".join(f"{p.row},{p.column}" for p in destinations)),
+                            ("volley_sequence", str(state.cast_sequence)),
+                        ),
+                    ),
+                ),
+                ordered_steps=tuple(
+                    VolleyLanding(
+                        actor.id,
+                        destination,
+                        context.turn_number + 2 * self.rules.mud_turns,
+                        index,
+                        state.cast_sequence,
+                    )
+                    for index, destination in enumerate(destinations)
+                ),
+            )
         if request.ability_id == "MUD":
             assert request.target is not None
             target = board.get(request.target)

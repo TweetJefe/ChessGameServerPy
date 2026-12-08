@@ -19,7 +19,9 @@ from mobachess_core.draft.catalog import DraftCatalog, HeroDescriptor
 from mobachess_core.draft.state import Action, CompletedDraft, DraftSnapshot, Kind, Phase, Step
 from mobachess_core.economy.gold import GOLD, BountyMark, GoldChange, GoldState
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
+from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN, MudCell, TerrainState
+from mobachess_core.hero.bolotnik.volley import BOLOTNIK_VOLLEY, BolotnikState
 from mobachess_core.hero.bountycrow.rules import BountyCrowRules
 from mobachess_core.hero.clownganger.mechanic import CLOWN, ClownState, Illusion
 from mobachess_core.hero.clownganger.rules import ClowngangerRules
@@ -100,6 +102,7 @@ _TYPES: dict[str, type[Any]] = {
     "summoning.SummonRecord": SummonRecord,
     "summoning.SummonState": SummonState,
     "summoning.Choice": Choice,
+    "hero.bolotnik.volley.BolotnikState": BolotnikState,
     "hero.bolotnik.terrain.MudCell": MudCell,
     "hero.bolotnik.terrain.TerrainState": TerrainState,
     "hero.moleminer.mines.MineCell": MineCell,
@@ -206,6 +209,7 @@ _KEYS: dict[str, MechanicKey[Any]] = {
         ITEM_TURN_LIMITS,
         SUMMONS,
         TERRAIN,
+        BOLOTNIK_VOLLEY,
         MINES,
         LIGHTNING,
         FAUN,
@@ -313,6 +317,11 @@ class _Encoder(_Budget):
                                 "black_sights_bought",
                             }
                             and not getattr(value, f.name)
+                        )
+                        or (
+                            type(value) is BolotnikRules
+                            and f.name == "random_ambush"
+                            and not value.random_ambush
                         )
                         or (
                             type(value) is BountyCrowRules
@@ -441,6 +450,11 @@ class _Decoder(_Budget):
                 <= set(raw)
                 <= expected
             )
+            legacy_bolotnik = (
+                cls is BolotnikRules
+                and type(raw) is dict
+                and set(raw) == expected - {"random_ambush"}
+            )
             legacy_crow = (
                 cls is BountyCrowRules
                 and type(raw) is dict
@@ -472,6 +486,7 @@ class _Decoder(_Budget):
                 or type(raw) is not dict
                 or (
                     set(raw) != expected
+                    and not legacy_bolotnik
                     and not legacy_crow
                     and not legacy_shiva
                     and not legacy_clown
@@ -483,6 +498,8 @@ class _Decoder(_Budget):
             ):
                 raise ValueError("Unknown recovery type or fields")
             field_values = {name: self.value(value, depth + 1) for name, value in raw.items()}
+            if legacy_bolotnik:
+                field_values["random_ambush"] = False
             if legacy_crow:
                 field_values["steal_halves"] = 4
             if legacy_shiva:

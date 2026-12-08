@@ -1,9 +1,11 @@
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
 from mobachess_core.creation.state import CREATION
 from mobachess_core.hero.bolotnik.terrain import TERRAIN
 from mobachess_core.hero.clownganger.mechanic import CLOWN
+from mobachess_core.hero.definition import HeroDefinition
 from mobachess_core.hero.faun.mechanic import FAUN
 from mobachess_core.hero.leshy.mechanic import LESHY
 from mobachess_core.hero.moleminer.mines import MINES
@@ -16,7 +18,15 @@ from mobachess_core.items.views import item_view, without_sight_reveal
 from mobachess_core.mechanic.spells import SPELLS
 from mobachess_core.mechanic.summoning import SUMMONS
 from mobachess_core.rules.chess import in_check
-from mobachess_core.state.models import REMOVED, Body, GameEvent, GameSnapshot, Position, Side
+from mobachess_core.state.models import (
+    REMOVED,
+    Body,
+    GameEvent,
+    GameSnapshot,
+    Piece,
+    Position,
+    Side,
+)
 from mobachess_core.turn.state import TURN_FLOW
 
 from .identities import RecipientIdentities
@@ -41,6 +51,7 @@ class PlayerViewBuilder:
         viewer: ViewerContext,
         events: tuple[GameEvent, ...] | None = None,
         identities: RecipientIdentities | None = None,
+        hero_definition: Callable[[str], HeroDefinition | None] | None = None,
     ) -> dict[str, Any]:
         concealed = hidden_ids(state, viewer.side)
         disguised = disguised_ids(state, viewer.side)
@@ -92,6 +103,20 @@ class PlayerViewBuilder:
                     starting_color=source.starting_color,
                 )
             displayed.append(piece)
+
+        def ultimate_cost(piece: Piece) -> int:
+            # Use the same resource strategy as sandbox replenishment, including Ebisu.
+            assert context.registry is not None
+            if hero_definition is None:
+                return context.registry.replenish(replace(piece, ultimate_charge=0)).ultimate_charge
+            definition = hero_definition(piece.hero_id) if piece.hero_id is not None else None
+            replenish = getattr(definition.behavior, "replenish", None) if definition else None
+            return (
+                int(replenish(replace(piece, ultimate_charge=0)).ultimate_charge)
+                if replenish
+                else 0
+            )
+
         lightning = state.mechanics.get(LIGHTNING)
         payload: dict[str, Any] = {
             "phase": "FINISHED" if state.outcome.finished else "ACTIVE",
@@ -120,6 +145,7 @@ class PlayerViewBuilder:
                     "hero_id": piece.hero_id,
                     "hero_name": None,
                     "resources_visible": resources_visible(piece.side, viewer.side),
+                    "ultimate_cost": ultimate_cost(piece),
                     "cooldown": piece.cooldown if resources_visible(piece.side, viewer.side) else 0,
                     "ultimate_charge": piece.ultimate_charge
                     if resources_visible(piece.side, viewer.side)

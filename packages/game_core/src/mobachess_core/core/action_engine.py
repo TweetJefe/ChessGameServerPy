@@ -1,12 +1,13 @@
 """Pure action preparation and capture reactions; no live Game or clock access."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from mobachess_core.economy.gold import GOLD, GoldChange
 from mobachess_core.hero.ability import AbilityCost, AbilityRequest
 from mobachess_core.hero.context import HeroActionContext
-from mobachess_core.hero.effect import HeroEffect
+from mobachess_core.hero.effect import CaptureEffect, HeroEffect
 from mobachess_core.hero.lifecycle import LifecyclePhase
 from mobachess_core.hero.registry import HeroRegistry
 from mobachess_core.items.state import ITEMS
@@ -415,6 +416,8 @@ class ActionEngine:
             effect.entries,
             effect.post_entry,
             check_safety=effect.follow_up is None,
+            ordered_steps=effect.ordered_steps,
+            capture_metadata=effect.captures,
         )
         if effect.follow_up is not None and prepared.context is not None:
             follow = self.move(prepared.context, side, effect.follow_up[0], effect.follow_up[1])
@@ -465,6 +468,8 @@ class ActionEngine:
         immediate: tuple[int, ...] = (),
         post_entry: tuple[int, Position] | None = None,
         check_safety: bool = True,
+        ordered_steps: tuple[Callable[[HeroActionContext], HeroEffect], ...] = (),
+        capture_metadata: tuple[CaptureEffect, ...] = (),
     ) -> Prepared:
         before = self.registry.context(
             {p.id: p for p in context.pieces}, context.turn_number, context.mechanics, side
@@ -530,6 +535,7 @@ class ActionEngine:
         capture_events: list[GameEvent] = []
         captured_any = False
         deferred: list[tuple[Piece, int, Position]] = []
+        metadata = {(c.victim_id, c.killer_id, c.event_kind): c for c in capture_metadata}
 
         def hero_context() -> HeroActionContext:
             return self.registry.context(pieces, context.turn_number, context.mechanics, side)
@@ -540,6 +546,7 @@ class ActionEngine:
                 return effect.code
             if effect.mechanics is not None:
                 context = replace(context, mechanics=effect.mechanics)
+            metadata.update(((c.victim_id, c.killer_id, c.event_kind), c) for c in effect.captures)
             generated = [
                 (pieces[c.victim_id], c.killer_id, c.square, c.cause, c.event_kind)
                 for c in effect.captures
@@ -615,6 +622,8 @@ class ActionEngine:
                     )
                     rewarded.append((victim.id, killer_id, killer.side))
                 if cause is not None:
+                    detail = metadata.get((victim.id, killer_id, event_kind))
+                    source = detail.from_position if detail is not None else None
                     capture_events.append(
                         GameEvent(
                             0,
@@ -622,13 +631,14 @@ class ActionEngine:
                             0,
                             killer_id,
                             victim.id,
-                            square,
+                            source or square,
                             square,
                             cause=cause,
                             effect_type="legacy." + event_kind.lower(),
                             effect_attributes=self._effect_attributes(
-                                killer_id, victim.id, square, square
-                            ),
+                                killer_id, victim.id, source or square, square
+                            )
+                            + (detail.effect_attributes if detail is not None else ()),
                         )
                     )
                 if moba:
@@ -695,6 +705,18 @@ class ActionEngine:
         code = drain_deaths()
         if code != "SUCCESS":
             return Prepared(code)
+        # Each step observes the settled result of all preceding capture reactions.
+        # Ordinary actions retain the exact historical path when no steps are supplied.
+        for step in ordered_steps:
+            step_before = hero_context()
+            effect = step(step_before)
+            code = apply_effect(effect)
+            if code == "SUCCESS":
+                code = settle_entries(step_before, effect.entries)
+            if code == "SUCCESS":
+                code = drain_deaths()
+            if code != "SUCCESS":
+                return Prepared(code)
         for definition in self.registry.definitions:
             for hook in definition.settled_entry_hooks:
                 entry_before = hero_context()

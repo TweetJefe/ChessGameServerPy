@@ -102,3 +102,45 @@ def test_illusion_inventory_matches_source_and_uses_recipient_aliases() -> None:
     owner = PlayerViewBuilder().build(before, ViewerContext("black", B), identities=ids)
     assert inventories(owner)[6] == [None, None, None]
     assert match.snapshot() == before
+
+
+def test_ultimate_price_is_public_but_accumulated_readiness_stays_private() -> None:
+    match = game()
+    snapshot = match.snapshot()
+    for side in (W, B):
+        view = PlayerViewBuilder().build(snapshot, ViewerContext(side.value, side))
+        pieces = {p["id"]: p for p in view["pieces"]}
+        assert pieces[1]["ultimate_cost"] == pieces[2]["ultimate_cost"] == 0
+        assert pieces[3]["ultimate_cost"] == 2  # Ebisu has its own resource strategy.
+        assert pieces[3]["ultimate_charge"] == (2 if side is W else 0)
+        assert pieces[4]["ultimate_cost"] > 0
+        assert pieces[4]["ultimate_charge"] == (2 if side is B else 0)
+    assert match.snapshot() == snapshot
+
+
+def test_ultimate_price_uses_the_match_rules_including_legacy_profiles() -> None:
+    from mobachess_core.hero.bolotnik.definition import definition
+    from mobachess_core.hero.bolotnik.rules import BolotnikRules
+    from mobachess_core.hero.registry import HeroRegistry
+
+    for cost in (2, 3):
+        match = Game.from_pieces(
+            (
+                Piece(1, W, Body.KING, Position(0, 0)),
+                Piece(2, B, Body.KING, Position(7, 7)),
+                Piece(3, W, Body.KNIGHT, Position(3, 3), "BOLOTNIK", ultimate_charge=2),
+            ),
+            registry=HeroRegistry(
+                (definition(BolotnikRules(ultimate_captures=cost, random_ambush=cost == 3)),)
+            ),
+            clock=lambda: 0,
+        )
+        before = match.snapshot()
+        for side in (W, B):
+            view = PlayerViewBuilder().build(
+                before, ViewerContext(side.value, side), hero_definition=match.hero_definition
+            )
+            piece = next(p for p in view["pieces"] if p["id"] == 3)
+            assert piece["ultimate_cost"] == cost
+            assert piece["ultimate_charge"] == (2 if side is W else 0)
+        assert match.snapshot() == before

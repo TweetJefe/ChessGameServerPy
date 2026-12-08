@@ -7,7 +7,7 @@ from mobachess_core.economy.gold import GOLD, GoldChange
 from mobachess_core.items.catalog import CATALOG, SIGHT_TURNS, SLOTS
 from mobachess_core.items.state import ITEMS, BoardItem, EquippedItem, distance
 from mobachess_core.items.turn_limits import ITEM_TURN_LIMITS
-from mobachess_core.state.models import Body, Piece, Position, Side
+from mobachess_core.state.models import Body, GameEvent, Piece, Position, Side
 
 
 def holder(context: Context, side: Side, piece_id: int) -> Piece | None:
@@ -113,6 +113,7 @@ def prepare_use(
         )
     updated = items.consume(equipped)
     turn = context.turn_number
+    events: tuple[GameEvent, ...] = ()
     if item_id == "GINSENGS_ROOT":
         charged = engine.registry.charge(actor)
         if charged.ultimate_charge == actor.ultimate_charge:
@@ -120,6 +121,17 @@ def prepare_use(
         context = replace(
             context,
             pieces=tuple(charged if p.id == piece_id else p for p in context.pieces),
+        )
+        events = (
+            GameEvent(
+                0,
+                "MECHANIC_EFFECT",
+                0,
+                actor.id,
+                from_position=actor.position,
+                to_position=actor.position,
+                effect_type="items.ginseng_root_used",
+            ),
         )
     elif item_id == "KINGS_IMMUNITY":
         if items.immune(piece_id):
@@ -149,5 +161,7 @@ def prepare_use(
             summoned = replace(context, mechanics=context.mechanics.with_state(ITEMS, updated))
             return engine.settle_item_summon(summoned, pieces, side, new_id)
     return Prepared(
-        "SUCCESS", replace(context, mechanics=context.mechanics.with_state(ITEMS, updated))
+        "SUCCESS",
+        replace(context, mechanics=context.mechanics.with_state(ITEMS, updated)),
+        events=events,
     )

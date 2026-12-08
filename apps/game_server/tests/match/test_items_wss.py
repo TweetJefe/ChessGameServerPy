@@ -324,6 +324,16 @@ def test_root_adds_one_charge_and_network_retry_does_not_add_another(
         assert next(p for p in own["payload"]["pieces"] if p["id"] == 3)["ultimate_charge"] == 1
         assert next(p for p in enemy["payload"]["pieces"] if p["id"] == 3)["ultimate_charge"] == 0
         assert inventories(own)[3] == [None, None, None]
+        assert (
+            len(
+                [
+                    e
+                    for e in own["payload"]["events"]
+                    if e["effect_type"] == "items.ginseng_root_used" and e["actor_id"] == 3
+                ]
+            )
+            == 1
+        )
         white.send_json(use)
         assert until(white, "CommandResult", use["request_id"]) == receipt
         assert until(white, "Snapshot") == own
@@ -456,3 +466,52 @@ def test_pirates_sight_last_stock_duration_and_retry_over_wss(
         assert own["payload"]["items"]["pirates_sight_stock"] == 0
         room = app.state.runtime.rooms[match]
         assert replay(room.replay.export_state()).export_state() == room.game.export_state()
+
+
+def test_hidden_root_consumption_does_not_reveal_actor_or_animation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    def hidden_root_game():
+        return Game.from_pieces(
+            (
+                Piece(1, Side.WHITE, Body.KING, Position(0, 0)),
+                Piece(2, Side.BLACK, Body.KING, Position(7, 7)),
+                Piece(3, Side.WHITE, Body.KNIGHT, Position(3, 3), "FAUN"),
+            ),
+            clock=lambda: 0,
+            castling_rights=frozenset(),
+            mechanics=MechanicStates()
+            .with_state(FAUN, FaunState(invisible=((3, Invisibility(1, 9)),)))
+            .with_state(ITEMS, ItemState(inventory=(EquippedItem(3, 0, "GINSENGS_ROOT"),))),
+        )
+
+    monkeypatch.setattr(runtime_module, "create_game", lambda *_: hidden_root_game())
+    app = create_app(settings(tmp_path), clock=lambda: 0)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/ws") as white,
+        client.websocket_connect("/ws") as black,
+    ):
+        # Hidden pieces intentionally give the two clients different initial boards.
+        authenticate(white, "alice-local")
+        authenticate(black, "bob-local")
+        white.send_json(command("QueueJoin", {"mode": "MOBA"}))
+        assert until(white, "CommandResult")["payload"]["accepted"]
+        black.send_json(command("QueueJoin", {"mode": "MOBA"}))
+        match = until(white, "MatchFound")["match_id"]
+        assert until(black, "MatchFound")["match_id"] == match
+        version = until(white, "Snapshot")["state_version"]
+        until(black, "Snapshot")
+        use = command(
+            "UseItem", {"piece_id": 3, "slot": 0}, match_id=match, expected_version=version
+        )
+        white.send_json(use)
+        receipt = until(white, "CommandResult", use["request_id"])
+        assert receipt["payload"]["accepted"], receipt
+        own = until(white, "Snapshot")
+        enemy = until(black, "Snapshot")
+        assert any(e["effect_type"] == "items.ginseng_root_used" for e in own["payload"]["events"])
+        assert all(p["id"] != 3 for p in enemy["payload"]["pieces"])
+        assert all(
+            e["effect_type"] != "items.ginseng_root_used" for e in enemy["payload"]["events"]
+        )

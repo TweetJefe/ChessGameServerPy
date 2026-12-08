@@ -5,11 +5,13 @@ from dataclasses import dataclass
 class BolotnikRules:
     mud_cooldown: int = 4
     mud_turns: int = 2
-    ultimate_captures: int = 2
+    ultimate_captures: int = 3
+    random_ambush: bool = True
 
     def __post_init__(self) -> None:
         if not (
-            0 <= self.mud_cooldown <= 100
+            type(self.random_ambush) is bool
+            and 0 <= self.mud_cooldown <= 100
             and 1 <= self.mud_turns <= 100
             and 0 <= self.ultimate_captures <= 100
         ):

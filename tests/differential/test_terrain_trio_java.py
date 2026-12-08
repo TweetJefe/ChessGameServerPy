@@ -219,7 +219,11 @@ def test_terrain_trio_match_executable_java(scenario, observations):
             chronomlin(),
             kikimora(),
             faun(FaunRules(1, 1, 1, 1) if custom else FaunRules()),
-            bolotnik(BolotnikRules(1, 1, 1) if custom else BolotnikRules()),
+            bolotnik(
+                BolotnikRules(1, 1, 1, random_ambush=False)
+                if custom
+                else BolotnikRules(ultimate_captures=2, random_ambush=False)
+            ),
             moleminer(MoleminerRules(1, 1) if custom else MoleminerRules()),
         )
     )
