@@ -305,7 +305,13 @@ class _Encoder(_Budget):
                         (
                             type(value) is ItemState
                             and f.name
-                            in {"white_warriors_bought", "black_warriors_bought", "resting_pawns"}
+                            in {
+                                "white_warriors_bought",
+                                "black_warriors_bought",
+                                "resting_pawns",
+                                "white_sights_bought",
+                                "black_sights_bought",
+                            }
                             and not getattr(value, f.name)
                         )
                         or (
@@ -424,7 +430,14 @@ class _Decoder(_Budget):
             legacy_items = (
                 cls is ItemState
                 and type(raw) is dict
-                and expected - {"white_warriors_bought", "black_warriors_bought", "resting_pawns"}
+                and expected
+                - {
+                    "white_warriors_bought",
+                    "black_warriors_bought",
+                    "resting_pawns",
+                    "white_sights_bought",
+                    "black_sights_bought",
+                }
                 <= set(raw)
                 <= expected
             )

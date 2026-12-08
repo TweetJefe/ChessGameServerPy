@@ -148,7 +148,13 @@ class StateEncoder:
                     or (
                         type(value) is ItemState
                         and field.name
-                        in {"white_warriors_bought", "black_warriors_bought", "resting_pawns"}
+                        in {
+                            "white_warriors_bought",
+                            "black_warriors_bought",
+                            "resting_pawns",
+                            "white_sights_bought",
+                            "black_sights_bought",
+                        }
                         and not item
                     )
                 ):

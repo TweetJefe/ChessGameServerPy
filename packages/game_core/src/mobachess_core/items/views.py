@@ -87,6 +87,7 @@ def item_view(
         ],
         "branch_stock": items.remaining_branches(side),
         "pocket_warrior_stock": items.remaining_warriors(side),
+        "pirates_sight_stock": items.remaining_sights(side),
         "purchase_used": active and not limits.can_purchase(snapshot.turn_number),
         "item_use_used": active and not limits.can_use(snapshot.turn_number),
         "inventories": [

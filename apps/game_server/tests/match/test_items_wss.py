@@ -403,3 +403,56 @@ def test_pocket_warrior_last_purchase_and_summon_are_idempotent_over_wss(
         assert refused["payload"]["code"] == "ROOTED"
         room = app.state.runtime.rooms[match]
         assert replay(room.replay.export_state()).export_state() == room.game.export_state()
+
+
+def test_pirates_sight_last_stock_duration_and_retry_over_wss(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    def last_sight_game():
+        base = item_game().snapshot()
+        return Game.from_pieces(
+            base.pieces,
+            clock=lambda: 0,
+            castling_rights=frozenset(),
+            mechanics=base.mechanics.with_state(ITEMS, ItemState(white_sights_bought=2)),
+        )
+
+    monkeypatch.setattr(runtime_module, "create_game", lambda *_: last_sight_game())
+    app = create_app(settings(tmp_path), clock=lambda: 0)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/ws") as white,
+        client.websocket_connect("/ws") as black,
+    ):
+        match, version = join(white, black)
+        buy = command(
+            "BuyItem",
+            {"piece_id": 3, "item_id": "PIRATES_SIGHT"},
+            match_id=match,
+            expected_version=version,
+        )
+        white.send_json(buy)
+        receipt = until(white, "CommandResult", buy["request_id"])
+        assert receipt["payload"]["accepted"], receipt
+        own = until(white, "Snapshot")
+        enemy = until(black, "Snapshot")
+        assert own["payload"]["items"]["pirates_sight_stock"] == 0
+        assert enemy["payload"]["items"]["pirates_sight_stock"] == 3
+        white.send_json(buy)
+        assert until(white, "CommandResult", buy["request_id"]) == receipt
+        assert until(white, "Snapshot") == own
+        use = command(
+            "UseItem",
+            {"piece_id": 3, "slot": 0, "target": {"row": 2, "column": 2}},
+            match_id=match,
+            expected_version=own["state_version"],
+        )
+        white.send_json(use)
+        assert until(white, "CommandResult", use["request_id"])["payload"]["accepted"]
+        own = until(white, "Snapshot")
+        enemy = until(black, "Snapshot")
+        assert own["payload"]["items"]["sights"][0]["expires_on_turn"] == 9
+        assert enemy["payload"]["items"]["sights"] == []
+        assert own["payload"]["items"]["pirates_sight_stock"] == 0
+        room = app.state.runtime.rooms[match]
+        assert replay(room.replay.export_state()).export_state() == room.game.export_state()

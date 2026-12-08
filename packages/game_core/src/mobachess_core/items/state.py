@@ -3,7 +3,13 @@
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
-from mobachess_core.items.catalog import BRANCH_LIMIT, CATALOG, POCKET_WARRIOR_LIMIT, SLOTS
+from mobachess_core.items.catalog import (
+    BRANCH_LIMIT,
+    CATALOG,
+    PIRATES_SIGHT_LIMIT,
+    POCKET_WARRIOR_LIMIT,
+    SLOTS,
+)
 from mobachess_core.mechanic.storage import MechanicKey
 from mobachess_core.state.models import REMOVED, Piece, Position, Side
 
@@ -51,6 +57,8 @@ class ItemState:
     white_warriors_bought: int = 0
     black_warriors_bought: int = 0
     resting_pawns: tuple[tuple[int, int], ...] = ()
+    white_sights_bought: int = 0
+    black_sights_bought: int = 0
 
     def __post_init__(self) -> None:
         if (
@@ -65,6 +73,10 @@ class ItemState:
             or any(
                 not 0 <= n <= POCKET_WARRIOR_LIMIT
                 for n in (self.white_warriors_bought, self.black_warriors_bought)
+            )
+            or any(
+                not 0 <= n <= PIRATES_SIGHT_LIMIT
+                for n in (self.white_sights_bought, self.black_sights_bought)
             )
             or len(dict(self.resting_pawns)) != len(self.resting_pawns)
             or any(i < 1 or end < 1 for i, end in self.resting_pawns)
@@ -110,6 +122,10 @@ class ItemState:
         used = self.white_warriors_bought if side is Side.WHITE else self.black_warriors_bought
         return POCKET_WARRIOR_LIMIT - used
 
+    def remaining_sights(self, side: Side) -> int:
+        used = self.white_sights_bought if side is Side.WHITE else self.black_sights_bought
+        return PIRATES_SIGHT_LIMIT - used
+
     def movement_restrictions(self, piece_id: int, turn: int) -> frozenset[str]:
         return (
             frozenset({"ORDINARY_MOVE"})
@@ -120,9 +136,12 @@ class ItemState:
     def equip(self, item: EquippedItem, side: Side) -> "ItemState":
         branch = item.item_id == "WITHERED_BRANCH"
         warrior = item.item_id == "POCKET_WARRIOR"
+        sight = item.item_id == "PIRATES_SIGHT"
         return replace(
             self,
             inventory=self.inventory + (item,),
+            white_sights_bought=self.white_sights_bought + int(sight and side is Side.WHITE),
+            black_sights_bought=self.black_sights_bought + int(sight and side is Side.BLACK),
             white_warriors_bought=self.white_warriors_bought + int(warrior and side is Side.WHITE),
             black_warriors_bought=self.black_warriors_bought + int(warrior and side is Side.BLACK),
             white_branches_bought=self.white_branches_bought + int(branch and side is Side.WHITE),

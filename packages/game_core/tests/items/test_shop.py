@@ -155,7 +155,7 @@ def test_timed_items_survive_recovery_and_expire_on_owner_turn_boundaries() -> N
         snapshot = match.snapshot()
         items = snapshot.mechanics.get(ITEMS)
         assert items.immune(3) == (snapshot.turn_number < 7)
-        assert bool(items.sights) == (snapshot.turn_number < 7)
+        assert bool(items.sights) == (snapshot.turn_number < 9)
 
 
 def test_removing_holder_clears_its_inventory_effects_but_placed_sight_survives() -> None:

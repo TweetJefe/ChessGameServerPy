@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from mobachess_core.core.action_engine import ActionEngine, Context, Prepared
 from mobachess_core.economy.gold import GOLD, GoldChange
-from mobachess_core.items.catalog import CATALOG, SLOTS
+from mobachess_core.items.catalog import CATALOG, SIGHT_TURNS, SLOTS
 from mobachess_core.items.state import ITEMS, BoardItem, EquippedItem, distance
 from mobachess_core.items.turn_limits import ITEM_TURN_LIMITS
 from mobachess_core.state.models import Body, Piece, Position, Side
@@ -35,6 +35,8 @@ def prepare_purchase(context: Context, side: Side, piece_id: int, item_id: str) 
     if item_id == "WITHERED_BRANCH" and not items.remaining_branches(side):
         return Prepared("OUT_OF_STOCK")
     if item_id == "POCKET_WARRIOR" and not items.remaining_warriors(side):
+        return Prepared("OUT_OF_STOCK")
+    if item_id == "PIRATES_SIGHT" and not items.remaining_sights(side):
         return Prepared("OUT_OF_STOCK")
     slot = next((s for s in range(SLOTS) if items.get_slot(piece_id, s) is None), None)
     if slot is None:
@@ -127,7 +129,9 @@ def prepare_use(
         assert target is not None
         if any(s.owner is side and s.position == target for s in items.sights):
             return Prepared("INVALID_ITEM_TARGET")
-        updated = replace(updated, sights=items.sights + (BoardItem(side, target, turn + 6),))
+        updated = replace(
+            updated, sights=items.sights + (BoardItem(side, target, turn + 2 * SIGHT_TURNS),)
+        )
     else:
         assert target is not None
         if target in context.board or target in items.obstacles():
