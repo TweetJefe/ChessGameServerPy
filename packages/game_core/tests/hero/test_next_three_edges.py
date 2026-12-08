@@ -57,7 +57,7 @@ def test_saved_splitmix64_signed_overflow_matches_java_unsigned_remainder() -> N
 
 def test_lightning_pools_refresh_expire_and_reset_only_the_caster() -> None:
     s = LightningState()
-    r = ZeusRules()
+    r = ZeusRules(lightning_cooldown=1, permanent_charges=False)
     s = s.pulse(LightningPulse(3, 5, 1, cell("d4"), "HIT"), r)
     s = s.pulse(LightningPulse(4, 5, 1, cell("d4"), "HIT"), r)
     s = s.pulse(LightningPulse(3, 5, 3, cell("d4"), "HIT"), r)

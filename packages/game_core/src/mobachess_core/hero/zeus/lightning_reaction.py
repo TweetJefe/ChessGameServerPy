@@ -26,7 +26,10 @@ def validate(context: HeroActionContext) -> None:
         and not context.mechanics.get(SUMMONS).enabled
     ):
         raise ValueError("Zeus requires saved random state")
-    for c in context.mechanics.get(LIGHTNING).charges:
+    state = context.mechanics.get(LIGHTNING)
+    if any(c.expires_after_turn < context.turn_number for c in (*state.charges, *state.temporary)):
+        raise ValueError("Expired lightning grant")
+    for c in state.aggregate_charges():
         actor, target = context.pieces.get(c.caster_id), context.pieces.get(c.target_id)
         if (
             actor is None
@@ -43,6 +46,5 @@ def validate(context: HeroActionContext) -> None:
                 PieceStatus.DISSOLVED,
             )
             or not 1 <= c.count <= 2
-            or c.expires_after_turn < context.turn_number
         ):
             raise ValueError("Invalid lightning ownership, count or lifetime")

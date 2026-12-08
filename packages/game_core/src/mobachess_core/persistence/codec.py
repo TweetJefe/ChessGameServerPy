@@ -42,7 +42,9 @@ from mobachess_core.hero.zeus.lightning import (
     LightningCharge,
     LightningPulse,
     LightningState,
+    PermanentLightningCharge,
 )
+from mobachess_core.hero.zeus.rules import ZeusRules
 from mobachess_core.history.positions import POSITION_HISTORY, PositionFrame, PositionHistory
 from mobachess_core.items.state import ITEMS, BoardItem, EquippedItem, ItemState
 from mobachess_core.items.turn_limits import ITEM_TURN_LIMITS, ItemTurnLimits
@@ -115,6 +117,7 @@ _TYPES: dict[str, type[Any]] = {
     "hero.zeus.lightning.LightningCharge": LightningCharge,
     "hero.zeus.lightning.LightningPulse": LightningPulse,
     "hero.zeus.lightning.LightningState": LightningState,
+    "hero.zeus.lightning.PermanentLightningCharge": PermanentLightningCharge,
     "hero.phoenix.mechanic.Incubation": Incubation,
     "hero.phoenix.mechanic.PhoenixState": PhoenixState,
     "hero.supernova.mechanic.SupernovaState": SupernovaState,
@@ -319,6 +322,16 @@ class _Encoder(_Budget):
                             and not getattr(value, f.name)
                         )
                         or (
+                            type(value) is LightningState
+                            and f.name in {"permanent", "temporary"}
+                            and not getattr(value, f.name)
+                        )
+                        or (
+                            type(value) is ZeusRules
+                            and f.name == "permanent_charges"
+                            and not value.permanent_charges
+                        )
+                        or (
                             type(value) is BolotnikRules
                             and f.name == "random_ambush"
                             and not value.random_ambush
@@ -450,6 +463,16 @@ class _Decoder(_Budget):
                 <= set(raw)
                 <= expected
             )
+            legacy_lightning = (
+                cls is LightningState
+                and type(raw) is dict
+                and expected - {"permanent", "temporary"} <= set(raw) <= expected
+            )
+            legacy_zeus = (
+                cls is ZeusRules
+                and type(raw) is dict
+                and set(raw) == expected - {"permanent_charges"}
+            )
             legacy_bolotnik = (
                 cls is BolotnikRules
                 and type(raw) is dict
@@ -486,6 +509,8 @@ class _Decoder(_Budget):
                 or type(raw) is not dict
                 or (
                     set(raw) != expected
+                    and not legacy_lightning
+                    and not legacy_zeus
                     and not legacy_bolotnik
                     and not legacy_crow
                     and not legacy_shiva
@@ -498,6 +523,8 @@ class _Decoder(_Budget):
             ):
                 raise ValueError("Unknown recovery type or fields")
             field_values = {name: self.value(value, depth + 1) for name, value in raw.items()}
+            if legacy_zeus:
+                field_values["permanent_charges"] = False
             if legacy_bolotnik:
                 field_values["random_ambush"] = False
             if legacy_crow:

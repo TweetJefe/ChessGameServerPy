@@ -167,7 +167,11 @@ def test_next_three_heroes_match_executable_java(scenario, observations):
             lumeshard(),
             crow(),
             ares(),
-            zeus(ZeusRules(0, 1, 1) if custom else ZeusRules()),
+            zeus(
+                ZeusRules(0, 1, 1, permanent_charges=False)
+                if custom
+                else ZeusRules(lightning_cooldown=1, permanent_charges=False)
+            ),
             chronomlin(
                 ChronomlinRules(0, 0)
                 if free
