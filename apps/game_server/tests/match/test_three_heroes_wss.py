@@ -143,8 +143,8 @@ def test_three_hero_commands_finances_passive_and_resume(three_clients: TestClie
         move(white, black, 1, 2, 0)
         act(white, black, "EndTurn")
         stolen = act(black, white, "CastAbility", {"piece_id": 4, "ability_id": "STEAL"})
-        assert stolen["payload"]["economy"]["white_halves"] == 2
-        assert stolen["payload"]["economy"]["black_halves"] == 4
+        assert stolen["payload"]["economy"]["white_halves"] == 0
+        assert stolen["payload"]["economy"]["black_halves"] == 6
         move(black, white, 4, 4, 4)
         act(black, white, "EndTurn")
         revenge = move(white, black, 6, 6, 6)
@@ -163,14 +163,14 @@ def test_three_hero_commands_finances_passive_and_resume(three_clients: TestClie
         move(black, white, 2, 7, 7)
         final = act(black, white, "EndTurn")
         assert final["payload"]["turn_number"] == 9
-        assert final["payload"]["economy"]["white_halves"] == 8
-        assert final["payload"]["economy"]["black_halves"] == 21
+        assert final["payload"]["economy"]["white_halves"] == 6
+        assert final["payload"]["economy"]["black_halves"] == 23
         assert final["payload"]["economy"]["marks"] == []
         history = final["payload"]["economy"]["history"]
         assert [(entry["kind"], entry["total_halves"]) for entry in history] == [
             ("CAPTURE", 2),
             ("INCOME", 4),
-            ("STEAL", 4),
+            ("STEAL", 6),
             ("INCOME", 4),
             ("CAPTURE", 6),
             ("CAPTURE", 13),

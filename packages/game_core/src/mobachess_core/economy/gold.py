@@ -65,7 +65,7 @@ class GoldChange:
                 raise ValueError("Invalid purchase")
         elif (
             self.victim_id is not None
-            or not 1 <= self.base_halves <= 4
+            or not 1 <= self.base_halves <= 6
             or self.bounty_halves
             or self.passive_halves
         ):

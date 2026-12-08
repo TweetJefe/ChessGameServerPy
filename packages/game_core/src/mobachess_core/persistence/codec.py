@@ -20,6 +20,7 @@ from mobachess_core.draft.state import Action, CompletedDraft, DraftSnapshot, Ki
 from mobachess_core.economy.gold import GOLD, BountyMark, GoldChange, GoldState
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN, MudCell, TerrainState
+from mobachess_core.hero.bountycrow.rules import BountyCrowRules
 from mobachess_core.hero.clownganger.mechanic import CLOWN, ClownState, Illusion
 from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.ebisu.luck import EBISU_LUCK, EbisuLuckState
@@ -307,6 +308,11 @@ class _Encoder(_Budget):
                             in {"white_warriors_bought", "black_warriors_bought", "resting_pawns"}
                             and not getattr(value, f.name)
                         )
+                        or (
+                            type(value) is BountyCrowRules
+                            and f.name == "steal_halves"
+                            and value.steal_halves == 4
+                        )
                         or (type(value) is ShivaRules and f.name == "dispel" and not value.dispel)
                         or (
                             type(value) is ClowngangerRules
@@ -422,6 +428,11 @@ class _Decoder(_Budget):
                 <= set(raw)
                 <= expected
             )
+            legacy_crow = (
+                cls is BountyCrowRules
+                and type(raw) is dict
+                and set(raw) == expected - {"steal_halves"}
+            )
             legacy_shiva = (
                 cls is ShivaRules and type(raw) is dict and set(raw) == expected - {"dispel"}
             )
@@ -448,6 +459,7 @@ class _Decoder(_Budget):
                 or type(raw) is not dict
                 or (
                     set(raw) != expected
+                    and not legacy_crow
                     and not legacy_shiva
                     and not legacy_clown
                     and not legacy_items
@@ -458,6 +470,8 @@ class _Decoder(_Budget):
             ):
                 raise ValueError("Unknown recovery type or fields")
             field_values = {name: self.value(value, depth + 1) for name, value in raw.items()}
+            if legacy_crow:
+                field_values["steal_halves"] = 4
             if legacy_shiva:
                 field_values["dispel"] = False
             if legacy_clown:

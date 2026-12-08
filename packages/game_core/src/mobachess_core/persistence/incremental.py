@@ -14,6 +14,7 @@ from types import MappingProxyType
 from typing import Any
 from weakref import WeakValueDictionary
 
+from mobachess_core.hero.bountycrow.rules import BountyCrowRules
 from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.ebisu.rules import EbisuRules
 from mobachess_core.hero.shiva.rules import ShivaRules
@@ -133,6 +134,11 @@ class StateEncoder:
                         known.checked.add(hint)
                 if not (
                     (type(value) is EbisuRules and field.name == "luck_ultimate" and not item)
+                    or (
+                        type(value) is BountyCrowRules
+                        and field.name == "steal_halves"
+                        and item == 4
+                    )
                     or (type(value) is ShivaRules and field.name == "dispel" and not item)
                     or (
                         type(value) is ClowngangerRules

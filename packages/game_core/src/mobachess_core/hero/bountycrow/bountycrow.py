@@ -55,7 +55,7 @@ class BountyCrowHero(ResourceHero):
                     actor.side,
                     actor.id,
                     None,
-                    min(4, economy.balance(actor.side.opponent)),
+                    min(self.rules.steal_halves, economy.balance(actor.side.opponent)),
                 )
             )
             return HeroEffect(

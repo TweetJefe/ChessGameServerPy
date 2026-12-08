@@ -143,7 +143,11 @@ def test_three_heroes_match_executable_java(scenario, observations):
         (
             EBISU,
             lumeshard(LumeshardRules(1, 2, 1) if custom else LumeshardRules()),
-            crow(BountyCrowRules(1, 1, 1) if custom else BountyCrowRules()),
+            crow(
+                BountyCrowRules(1, 1, 1, steal_halves=4)
+                if custom
+                else BountyCrowRules(steal_halves=4)
+            ),
             ares(AresRules(1, 2) if custom else AresRules()),
         )
     )
