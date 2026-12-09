@@ -4,17 +4,29 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from mobachess_core.core.game import Game
 from mobachess_core.state.models import Side
 from mobachess_server.app import create_app
 from mobachess_server.match.scenarios import create_game
 from mobachess_server.match.view_builder import PlayerViewBuilder
 from mobachess_server.match.views import ViewerContext
 from mobachess_server.settings import Settings
+from support.legacy_heroes import legacy_ebisu_registry
 from support.ws import authenticate, command, join, public_board, until
 
 
 @pytest.fixture
-def next_clients(tmp_path: Path) -> Iterator[TestClient]:
+def next_clients(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    def legacy_game(settings: Settings, clock: Any) -> Game:
+        current = create_game(settings, clock)
+        return Game.from_pieces(
+            current.snapshot().pieces,
+            clock=clock,
+            seconds=settings.seconds,
+            registry=legacy_ebisu_registry(),
+        )
+
+    monkeypatch.setattr("mobachess_server.room.runtime.create_game", legacy_game)
     settings = Settings(
         local_mode=True,
         game_setup="next_three_heroes_demo",

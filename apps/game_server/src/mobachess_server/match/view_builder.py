@@ -247,7 +247,7 @@ class PlayerViewBuilder:
                         "count": charge.count,
                         "expires_after_turn": charge.expires_after_turn,
                     }
-                    for charge in lightning.charges
+                    for charge in lightning.aggregate_charges()
                     if charge.caster_id not in concealed and charge.target_id not in concealed
                 ],
                 "pulses": [

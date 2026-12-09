@@ -248,9 +248,7 @@ class ShivaHero(ResourceHero):
         gold = context.mechanics.get(GOLD)
         mechanics = context.mechanics.with_state(
             LIGHTNING,
-            replace(
-                lightning, charges=tuple(c for c in lightning.charges if c.target_id != target.id)
-            ),
+            lightning.remove_target(target.id),
         ).with_state(
             GOLD, replace(gold, marks=tuple(m for m in gold.marks if m.target_id != target.id))
         )

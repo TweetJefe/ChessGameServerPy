@@ -39,6 +39,7 @@ from mobachess_core.hero.supernova.mechanic import SUPERNOVA, SupernovaState
 from mobachess_core.hero.supernova.rules import SupernovaRules
 from mobachess_core.hero.zeus.definition import definition as zeus
 from mobachess_core.hero.zeus.lightning import LIGHTNING
+from mobachess_core.hero.zeus.rules import ZeusRules
 from mobachess_core.mechanic.storage import MechanicStates
 from mobachess_core.mechanic.summoning import SUMMONS, SummonState
 from mobachess_core.state.models import Body, GameMode, Piece, PieceStatus, Position, Side
@@ -247,7 +248,7 @@ def test_life_trio_match_executable_java(scenario, observations):
             lumeshard(),
             crow(),
             ares(),
-            zeus(),
+            zeus(ZeusRules(lightning_cooldown=1, permanent_charges=False)),
             chronomlin(),
             kikimora(),
             faun(),

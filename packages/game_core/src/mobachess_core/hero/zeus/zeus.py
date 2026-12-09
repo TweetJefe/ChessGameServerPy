@@ -10,6 +10,16 @@ from mobachess_core.mechanic.summoning import SUMMONS
 from mobachess_core.state.models import Body, GameEvent, Piece, Position
 
 
+@dataclass(frozen=True)
+class ThunderstormStrike:
+    rules: ZeusRules
+    caster_id: int
+    target_ids: tuple[int, ...]
+
+    def __call__(self, context: HeroActionContext) -> HeroEffect:
+        return ZeusHero(self.rules).thunderstorm(context, self.caster_id, self.target_ids)
+
+
 @dataclass(frozen=True, init=False)
 class ZeusHero(ResourceHero):
     rules: ZeusRules = ZeusRules()
@@ -35,8 +45,7 @@ class ZeusHero(ResourceHero):
             and not piece.boxed_through_turn
         )
 
-    def charged(self, context: HeroActionContext, actor: Piece) -> tuple[Piece, ...]:
-        lightning = context.mechanics.get(LIGHTNING)
+    def targets(self, context: HeroActionContext, actor: Piece) -> tuple[Piece, ...]:
         return tuple(
             sorted(
                 (
@@ -45,13 +54,18 @@ class ZeusHero(ResourceHero):
                     if self.eligible(p, actor)
                     and not context.blocks(p, "CAPTURE")
                     and not context.magic_immune(p, actor)
-                    and lightning.count(actor.id, p.id) > 0
                 ),
                 key=lambda p: p.id,
             )
         )
 
+    def charged(self, context: HeroActionContext, actor: Piece) -> tuple[Piece, ...]:
+        lightning = context.mechanics.get(LIGHTNING)
+        return tuple(p for p in self.targets(context, actor) if lightning.count(actor.id, p.id) > 0)
+
     def guard(self, context: HeroActionContext, actor: Piece, ability_id: str) -> str:
+        if ability_id == "THUNDERSTORM" and self.rules.permanent_charges:
+            return "SUCCESS" if self.targets(context, actor) else "NO_ABILITY_TARGETS"
         if ability_id == "THUNDERSTORM" and not self.charged(context, actor):
             return "NO_CHARGED_TARGETS"
         return "SUCCESS"
@@ -61,6 +75,16 @@ class ZeusHero(ResourceHero):
         lightning = context.mechanics.get(LIGHTNING)
         summons = context.mechanics.get(SUMMONS)
         target: Piece | None
+        if request.ability_id == "THUNDERSTORM" and self.rules.permanent_charges:
+            targets = self.targets(context, actor)
+            if not targets:
+                return HeroEffect("NO_ABILITY_TARGETS")
+            return HeroEffect(
+                cost=AbilityCost(ultimate_charge=self.rules.ultimate_captures),
+                ordered_steps=(
+                    ThunderstormStrike(self.rules, actor.id, tuple(p.id for p in targets)),
+                ),
+            )
         if request.ability_id == "THUNDERSTORM":
             candidates = self.charged(context, actor)
             if not candidates:
@@ -164,7 +188,10 @@ class ZeusHero(ResourceHero):
                     captures.append(
                         CaptureEffect(target.id, actor.id, square, "LIGHTNING", "LIGHTNING_CAPTURE")
                     )
-                    pulse(actor.id, square, "RESET")
+                    if self.rules.permanent_charges:
+                        pulse(target.id, square, "DISCHARGE")
+                    else:
+                        pulse(actor.id, square, "RESET")
                     break
             if request.ability_id == "THUNDERSTORM" or jump == 2:
                 break
@@ -206,6 +233,89 @@ class ZeusHero(ResourceHero):
             captures=tuple(captures),
             mechanics=mechanics.with_state(LIGHTNING, lightning).with_state(SUMMONS, summons),
             events=tuple(events + illusion_events),
+        )
+
+    def thunderstorm(
+        self, context: HeroActionContext, caster_id: int, target_ids: tuple[int, ...]
+    ) -> HeroEffect:
+        """Prepare every impact before any real capture reaction is executed."""
+        actor = context.pieces[caster_id]
+        assert actor.position is not None
+        lightning = context.mechanics.get(LIGHTNING)
+        mechanics = context.mechanics
+        pieces = dict(context.pieces)
+        captures: list[CaptureEffect] = []
+        events: list[GameEvent] = []
+        updates: list[Piece] = []
+        for target_id in target_ids:
+            target = pieces[target_id]
+            assert target.position is not None
+            square = target.position
+            lightning = lightning.grant_temporary(
+                LightningPulse(caster_id, target_id, context.turn_number, square, "HIT"), self.rules
+            )
+            captured = lightning.count(caster_id, target_id) >= 3
+            if captured:
+                mechanics = mechanics.with_state(LIGHTNING, lightning)
+                intercepted = (
+                    context.registry.capture_intercept(
+                        replace(context, pieces=pieces, mechanics=mechanics),
+                        target,
+                        caster_id,
+                        square,
+                    )
+                    if context.registry is not None
+                    else None
+                )
+                if intercepted is not None:
+                    if intercepted.code != "SUCCESS":
+                        return intercepted
+                    mechanics = intercepted.mechanics or mechanics
+                    lightning = mechanics.get(LIGHTNING)
+                    events.extend(intercepted.events)
+                    updates.extend(intercepted.updates)
+                    pieces.update((p.id, p) for p in intercepted.updates)
+                    captured = False
+                else:
+                    captures.append(
+                        CaptureEffect(
+                            target_id, caster_id, square, "LIGHTNING", "LIGHTNING_CAPTURE"
+                        )
+                    )
+                # Journal state removal separately from the survivor's visual beam.
+                lightning = lightning.pulse(
+                    LightningPulse(caster_id, target_id, context.turn_number, square, "DISCHARGE"),
+                    self.rules,
+                )
+            if not captured:
+
+                def cell(p: Position) -> str:
+                    return chr(97 + p.column) + str(p.row + 1)
+
+                events.append(
+                    GameEvent(
+                        0,
+                        "LIGHTNING_DISCHARGE",
+                        0,
+                        caster_id,
+                        target_id,
+                        actor.position,
+                        square,
+                        effect_type="legacy.lightning_discharge",
+                        effect_attributes=(
+                            ("source", str(caster_id)),
+                            ("target", str(target_id)),
+                            ("from", cell(actor.position)),
+                            ("to", cell(square)),
+                        ),
+                    )
+                )
+        return HeroEffect(
+            updates=tuple(updates),
+            captures=tuple(captures),
+            mechanics=mechanics.with_state(LIGHTNING, lightning),
+            events=tuple(events),
+            simultaneous=True,
         )
 
     @staticmethod

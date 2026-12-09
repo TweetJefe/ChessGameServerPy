@@ -19,6 +19,8 @@ from mobachess_core.hero.bountycrow.rules import BountyCrowRules
 from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.ebisu.rules import EbisuRules
 from mobachess_core.hero.shiva.rules import ShivaRules
+from mobachess_core.hero.zeus.lightning import LightningState
+from mobachess_core.hero.zeus.rules import ZeusRules
 from mobachess_core.items.state import ItemState
 from mobachess_core.mechanic.storage import MechanicKey, MechanicStates
 from mobachess_core.persistence import codec
@@ -134,7 +136,13 @@ class StateEncoder:
                     if known is not None:
                         known.checked.add(hint)
                 if not (
-                    (type(value) is BolotnikRules and field.name == "random_ambush" and not item)
+                    (
+                        type(value) is LightningState
+                        and field.name in {"permanent", "temporary"}
+                        and not item
+                    )
+                    or (type(value) is ZeusRules and field.name == "permanent_charges" and not item)
+                    or (type(value) is BolotnikRules and field.name == "random_ambush" and not item)
                     or (type(value) is EbisuRules and field.name == "luck_ultimate" and not item)
                     or (
                         type(value) is BountyCrowRules

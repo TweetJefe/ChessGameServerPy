@@ -14,6 +14,7 @@ from mobachess_core.hero.sunwukong.mechanic import WUKONG, Form, WukongState
 from mobachess_core.mechanic.storage import MechanicStates
 from mobachess_core.mechanic.summoning import SUMMONS, SummonState
 from mobachess_core.state.models import Body, Piece, PieceStatus, Position, Side
+from support.legacy_heroes import legacy_ebisu_registry
 
 W, B = Side.WHITE, Side.BLACK
 
@@ -237,7 +238,7 @@ def test_lightning_discharge_on_fake_continues_to_real_capture() -> None:
         LIGHTNING, LightningState((LightningCharge(5, 4, 2, 5), LightningCharge(5, 6, 2, 5)))
     )
     context = replace(original, pieces=tuple(pieces.values()), mechanics=mechanics)
-    result = ActionEngine(default_registry()).ability(
+    result = ActionEngine(legacy_ebisu_registry()).ability(
         context, B, AbilityRequest(5, "CHAIN_LIGHTNING", sq("e4"))
     )
     assert result.code == "SUCCESS" and result.context is not None

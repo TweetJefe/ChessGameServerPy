@@ -1,7 +1,7 @@
 """Independent immutable lightning pools and their ordered pulse journal."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from mobachess_core.hero.zeus.rules import ZeusRules
 from mobachess_core.mechanic.storage import MechanicKey
@@ -14,6 +14,13 @@ class LightningCharge:
     target_id: int
     count: int
     expires_after_turn: int
+
+
+@dataclass(frozen=True, order=True)
+class PermanentLightningCharge:
+    caster_id: int
+    target_id: int
+    count: int
 
 
 @dataclass(frozen=True)
@@ -29,6 +36,8 @@ class LightningPulse:
 class LightningState:
     charges: tuple[LightningCharge, ...] = ()
     pulses: tuple[LightningPulse, ...] = ()
+    permanent: tuple[PermanentLightningCharge, ...] = ()
+    temporary: tuple[LightningCharge, ...] = ()
 
     def __post_init__(self) -> None:
         charges = tuple(sorted(self.charges))
@@ -41,14 +50,107 @@ class LightningState:
             raise ValueError("Invalid lightning charge")
         object.__setattr__(self, "charges", charges)
         object.__setattr__(self, "pulses", tuple(self.pulses))
+        permanent = tuple(sorted(self.permanent))
+        if len({(c.caster_id, c.target_id) for c in permanent}) != len(permanent):
+            raise ValueError("Duplicate permanent lightning charge")
+        if any(c.caster_id <= 0 or c.target_id <= 0 or c.count < 1 for c in permanent):
+            raise ValueError("Invalid permanent lightning charge")
+        temporary = tuple(sorted(self.temporary))
+        if any(
+            c.caster_id <= 0 or c.target_id <= 0 or c.count < 1 or c.expires_after_turn < 1
+            for c in temporary
+        ):
+            raise ValueError("Invalid temporary lightning grant")
+        object.__setattr__(self, "permanent", permanent)
+        object.__setattr__(self, "temporary", temporary)
+
+    def _all(self) -> tuple[LightningCharge | PermanentLightningCharge, ...]:
+        return (*self.charges, *self.permanent, *self.temporary)
 
     def count(self, caster_id: int, target_id: int) -> int:
-        return next(
-            (c.count for c in self.charges if (c.caster_id, c.target_id) == (caster_id, target_id)),
-            0,
+        return sum(
+            c.count for c in self._all() if (c.caster_id, c.target_id) == (caster_id, target_id)
+        )
+
+    def aggregate_charges(self) -> tuple[LightningCharge, ...]:
+        pairs = sorted({(c.caster_id, c.target_id) for c in self._all()})
+        return tuple(
+            LightningCharge(
+                caster,
+                target,
+                self.count(caster, target),
+                min(
+                    (
+                        c.expires_after_turn
+                        for c in (*self.charges, *self.temporary)
+                        if (c.caster_id, c.target_id) == (caster, target)
+                    ),
+                    default=0,
+                ),
+            )
+            for caster, target in pairs
+        )
+
+    def remove_target(self, target_id: int, caster_id: int | None = None) -> "LightningState":
+        def keep(c: LightningCharge | PermanentLightningCharge) -> bool:
+            return c.target_id != target_id or caster_id is not None and c.caster_id != caster_id
+
+        return replace(
+            self,
+            charges=tuple(c for c in self.charges if keep(c)),
+            permanent=tuple(c for c in self.permanent if keep(c)),
+            temporary=tuple(c for c in self.temporary if keep(c)),
+        )
+
+    def grant_temporary(self, pulse: LightningPulse, rules: ZeusRules) -> "LightningState":
+        """One independent +2 grant; later casts never extend an earlier expiry."""
+        return replace(
+            self,
+            temporary=(
+                *self.temporary,
+                LightningCharge(
+                    pulse.caster_id,
+                    pulse.target_id,
+                    2,
+                    pulse.turn + 2 * rules.charge_turns,
+                ),
+            ),
+            pulses=(*self.pulses, pulse),
         )
 
     def pulse(self, pulse: LightningPulse, rules: ZeusRules) -> "LightningState":
+        if rules.permanent_charges:
+            if pulse.kind == "HIT":
+                permanent = list(self.permanent)
+                count = (
+                    sum(
+                        c.count
+                        for c in permanent
+                        if (c.caster_id, c.target_id) == (pulse.caster_id, pulse.target_id)
+                    )
+                    + 1
+                )
+                permanent = [
+                    c
+                    for c in permanent
+                    if (c.caster_id, c.target_id) != (pulse.caster_id, pulse.target_id)
+                ]
+                permanent.append(PermanentLightningCharge(pulse.caster_id, pulse.target_id, count))
+                return replace(self, permanent=tuple(permanent), pulses=(*self.pulses, pulse))
+            if pulse.kind == "DISCHARGE":
+                return replace(
+                    self.remove_target(pulse.target_id, pulse.caster_id),
+                    pulses=(*self.pulses, pulse),
+                )
+            if pulse.kind == "RESET":
+                return replace(
+                    self,
+                    charges=tuple(c for c in self.charges if c.caster_id != pulse.caster_id),
+                    permanent=tuple(c for c in self.permanent if c.caster_id != pulse.caster_id),
+                    temporary=tuple(c for c in self.temporary if c.caster_id != pulse.caster_id),
+                    pulses=(*self.pulses, pulse),
+                )
+            raise ValueError("Unknown lightning pulse")
         charges = list(self.charges)
         if pulse.kind == "HIT":
             count = self.count(pulse.caster_id, pulse.target_id) + 1
@@ -72,23 +174,28 @@ class LightningState:
             ]
         else:
             raise ValueError("Unknown lightning pulse")
-        return LightningState(tuple(charges), self.pulses + (pulse,))
+        return replace(self, charges=tuple(charges), pulses=self.pulses + (pulse,))
 
     def expire(self, turn: int) -> "LightningState":
-        return LightningState(
-            tuple(c for c in self.charges if c.expires_after_turn > turn), self.pulses
+        return replace(
+            self,
+            charges=tuple(c for c in self.charges if c.expires_after_turn > turn),
+            temporary=tuple(c for c in self.temporary if c.expires_after_turn > turn),
         )
 
     def clean(self, pieces: Mapping[int, Piece]) -> "LightningState":
-        return LightningState(
-            tuple(
-                c
-                for c in self.charges
-                if c.target_id in pieces
+        def keep(c: LightningCharge | PermanentLightningCharge) -> bool:
+            return (
+                c.target_id in pieces
                 and pieces[c.target_id].status not in REMOVED
                 and not pieces[c.target_id].potted
-            ),
-            self.pulses,
+            )
+
+        return replace(
+            self,
+            charges=tuple(c for c in self.charges if keep(c)),
+            permanent=tuple(c for c in self.permanent if keep(c)),
+            temporary=tuple(c for c in self.temporary if keep(c)),
         )
 
 

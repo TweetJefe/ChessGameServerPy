@@ -16,6 +16,7 @@ from mobachess_core.hero.registry import HeroRegistry
 from mobachess_core.hero.zeus.lightning import LIGHTNING, LightningCharge, LightningState
 from mobachess_core.mechanic.storage import MechanicStates
 from mobachess_core.state.models import Body, Piece, PieceStatus, Position, Side
+from support.legacy_heroes import legacy_ebisu_registry
 
 W, B = Side.WHITE, Side.BLACK
 
@@ -28,11 +29,16 @@ def piece(i: int, side: Side, body: Body, name: str, hero: str | None = None) ->
     return Piece(i, side, body, square(name), hero_id=hero)
 
 
-def game(*pieces: Piece, mechanics: MechanicStates = MechanicStates()) -> Game:
+def game(
+    *pieces: Piece,
+    mechanics: MechanicStates = MechanicStates(),
+    registry: HeroRegistry | None = None,
+) -> Game:
     return Game.from_pieces(
         (piece(1, W, Body.KING, "a1"), piece(2, B, Body.KING, "h8"), *pieces),
         mechanics=mechanics,
         clock=lambda: 0,
+        registry=registry,
     )
 
 
@@ -93,6 +99,7 @@ def test_hidden_charged_target_does_not_enable_visible_ultimate() -> None:
         replace(piece(3, W, Body.ROOK, "d1", "ZEUS"), ultimate_charge=2),
         piece(4, B, Body.KNIGHT, "d4", "FAUN"),
         mechanics=state,
+        registry=legacy_ebisu_registry(),
     )
     original = g.snapshot()
     assert g.ability_availability(W, 3, "THUNDERSTORM").accepted
