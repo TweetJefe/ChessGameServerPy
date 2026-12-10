@@ -18,6 +18,7 @@ from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bountycrow.rules import BountyCrowRules
 from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.ebisu.rules import EbisuRules
+from mobachess_core.hero.faun.rules import FaunRules
 from mobachess_core.hero.shiva.rules import ShivaRules
 from mobachess_core.hero.zeus.lightning import LightningState
 from mobachess_core.hero.zeus.rules import ZeusRules
@@ -141,8 +142,14 @@ class StateEncoder:
                         and field.name in {"permanent", "temporary"}
                         and not item
                     )
+                    or (type(value) is FaunRules and field.name == "diamond_cast" and not item)
                     or (type(value) is ZeusRules and field.name == "permanent_charges" and not item)
                     or (type(value) is BolotnikRules and field.name == "random_ambush" and not item)
+                    or (
+                        type(value) is BolotnikRules
+                        and field.name == "ultimate_radius"
+                        and item == 3
+                    )
                     or (type(value) is EbisuRules and field.name == "luck_ultimate" and not item)
                     or (
                         type(value) is BountyCrowRules

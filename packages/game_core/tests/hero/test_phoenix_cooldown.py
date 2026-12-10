@@ -21,7 +21,9 @@ def square(name: str, owner: Side = Side.WHITE) -> Position:
     return Position(row, column) if owner is Side.WHITE else Position(7 - row, 7 - column)
 
 
-def setup(owner: Side = Side.WHITE, *, cooldown: int = 4, sandbox: bool = False) -> Game:
+def setup(
+    owner: Side = Side.WHITE, *, cooldown: int = 4, sandbox: bool = False, charge: int = 0
+) -> Game:
     registry = HeroRegistry(
         tuple(
             definition(PhoenixRules(return_cooldown=cooldown)) if d.id == "PHOENIX" else d
@@ -31,7 +33,7 @@ def setup(owner: Side = Side.WHITE, *, cooldown: int = 4, sandbox: bool = False)
     pieces = (
         Piece(1, owner, Body.KING, square("a1", owner)),
         Piece(2, owner.opponent, Body.KING, square("h8", owner)),
-        Piece(3, owner, Body.KNIGHT, square("d4", owner), "PHOENIX"),
+        Piece(3, owner, Body.KNIGHT, square("d4", owner), "PHOENIX", ultimate_charge=charge),
         Piece(4, owner.opponent, Body.PAWN, square("f5", owner)),
         Piece(5, owner.opponent, Body.PAWN, square("b5", owner)),
         Piece(6, owner.opponent, Body.PAWN, square("d6", owner)),
@@ -83,7 +85,7 @@ def test_four_own_turns_restore_return_without_disabling_ordinary_captures(owner
 
 
 def test_ultimate_stays_available_while_passive_is_on_cooldown() -> None:
-    game = setup()
+    game = setup(charge=1)
     assert game.move(Side.WHITE, 3, square("f5")).accepted
     assert phoenix(game).cooldown == 4
     assert game.ability_availability(Side.WHITE, 3, "phoenix.rebirth").accepted

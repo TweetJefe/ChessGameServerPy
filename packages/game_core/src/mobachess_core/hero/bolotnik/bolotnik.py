@@ -32,7 +32,7 @@ class BolotnikHero(ResourceHero):
         assert actor.position is not None
         board = {p.position: p for p in context.pieces.values() if p.position is not None}
         if request.ability_id == "AMBUSH" and self.rules.random_ambush:
-            radius = context.spell_range(actor, 3)
+            radius = context.spell_range(actor, self.rules.ultimate_radius)
             occupied = dict(context.mechanics.get(TERRAIN).cells)
             branches = context.mechanics.get(ITEMS).obstacles()
             candidates = tuple(

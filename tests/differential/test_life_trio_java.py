@@ -20,6 +20,7 @@ from mobachess_core.hero.bountycrow.definition import definition as crow
 from mobachess_core.hero.chronomlin.definition import definition as chronomlin
 from mobachess_core.hero.faun.definition import definition as faun
 from mobachess_core.hero.faun.mechanic import FAUN
+from mobachess_core.hero.faun.rules import FaunRules
 from mobachess_core.hero.izba.definition import BABA_YAGA
 from mobachess_core.hero.izba.definition import definition as izba
 from mobachess_core.hero.izba.rules import IzbaRules
@@ -251,7 +252,7 @@ def test_life_trio_match_executable_java(scenario, observations):
             zeus(ZeusRules(lightning_cooldown=1, permanent_charges=False)),
             chronomlin(),
             kikimora(),
-            faun(),
+            faun(FaunRules(diamond_cast=False)),
             bolotnik(BolotnikRules(ultimate_captures=2, random_ambush=False)),
             moleminer(),
             izba(IzbaRules(1, 1) if custom else IzbaRules(lifetime_turns=3)),
@@ -263,7 +264,9 @@ def test_life_trio_match_executable_java(scenario, observations):
             ),
             # Зафиксированный Java-эталон предшествует КД пассивки после первого плейтеста.
             phoenix(
-                PhoenixRules(1, 1, return_cooldown=0) if custom else PhoenixRules(return_cooldown=0)
+                PhoenixRules(1, 1, return_cooldown=0)
+                if custom
+                else PhoenixRules(1, 2, return_cooldown=0)
             ),
             supernova(SupernovaRules(1, 0, 2, 3, 2) if custom else SupernovaRules()),
         )

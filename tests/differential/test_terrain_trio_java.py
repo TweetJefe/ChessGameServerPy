@@ -219,7 +219,11 @@ def test_terrain_trio_match_executable_java(scenario, observations):
             zeus(ZeusRules(lightning_cooldown=1, permanent_charges=False)),
             chronomlin(),
             kikimora(),
-            faun(FaunRules(1, 1, 1, 1) if custom else FaunRules()),
+            faun(
+                FaunRules(1, 1, 1, 1, diamond_cast=False)
+                if custom
+                else FaunRules(diamond_cast=False)
+            ),
             bolotnik(
                 BolotnikRules(1, 1, 1, random_ambush=False)
                 if custom
