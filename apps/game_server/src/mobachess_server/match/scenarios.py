@@ -45,7 +45,7 @@ def create_game(settings: Settings, clock: Callable[[], int] | None = None) -> G
                     Body.PAWN,
                     Position(5, 6),
                     hero_id="SUN_WUKONG",
-                    ultimate_charge=1,
+                    ultimate_charge=2,
                 ),
                 Piece(8, Side.BLACK, Body.PAWN, Position(6, 5)),
                 Piece(9, Side.WHITE, Body.PAWN, Position(3, 6)),

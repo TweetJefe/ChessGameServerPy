@@ -59,7 +59,7 @@ def test_wukong_preview_is_repeatable_and_synchronizes_only_own_living_group() -
 
 
 def test_wukong_clone_preserves_identity_and_uses_group_cooldown() -> None:
-    actor = replace(piece(3, W, Body.PAWN, "d4", "SUN_WUKONG"), ultimate_charge=1)
+    actor = replace(piece(3, W, Body.PAWN, "d4", "SUN_WUKONG"), ultimate_charge=2)
     native = replace(piece(4, W, Body.ROOK, "d5", "SUN_WUKONG"), cooldown=3)
     target = replace(piece(5, W, Body.PAWN, "a2"), blind_turns=2, stunned_through_turn=5)
     result = ActionEngine(default_registry()).ability(

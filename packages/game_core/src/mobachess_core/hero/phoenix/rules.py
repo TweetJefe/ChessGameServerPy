@@ -3,8 +3,8 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class PhoenixRules:
-    ultimate_captures: int = 1
-    egg_turns: int = 2
+    ultimate_captures: int = 2
+    egg_turns: int = 4  # Additional own turns after the turn of the cast.
     return_cooldown: int = 4
 
     def __post_init__(self) -> None:

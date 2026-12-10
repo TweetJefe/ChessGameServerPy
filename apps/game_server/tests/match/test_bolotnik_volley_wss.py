@@ -7,8 +7,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from mobachess_core.core.game import Game
+from mobachess_core.hero.bolotnik.definition import definition as bolotnik
+from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bolotnik.volley import BOLOTNIK_VOLLEY, BolotnikState
+from mobachess_core.hero.defaults import default_registry as current_registry
 from mobachess_core.hero.faun.mechanic import FAUN, FaunState, Invisibility
+from mobachess_core.hero.registry import HeroRegistry
 from mobachess_core.items.state import ITEMS, ItemState
 from mobachess_core.mechanic.storage import MechanicStates
 from mobachess_core.state.models import Body, Piece, Position, Side
@@ -17,6 +21,17 @@ from mobachess_server.match.view_builder import PlayerViewBuilder
 from mobachess_server.match.views import ViewerContext
 from mobachess_server.settings import Settings
 from support.ws import command, join, until
+
+
+def default_registry() -> HeroRegistry:
+    # Упорядоченные старые сценарии залпа явно сохраняют прежний радиус.
+    return HeroRegistry(
+        tuple(
+            bolotnik(BolotnikRules(ultimate_radius=3)) if d.id == "BOLOTNIK" else d
+            for d in current_registry().definitions
+        )
+    )
+
 
 W, B = Side.WHITE, Side.BLACK
 
@@ -38,6 +53,7 @@ def volley_game(clock: Callable[[], int], *, hidden: bool = False) -> Game:
         mechanics=mechanics,
         clock=clock,
         castling_rights=frozenset(),
+        registry=default_registry(),
     )
 
 

@@ -239,7 +239,7 @@ async def test_wss_full_draft_result_is_committed_by_real_backend(
             av, bv, _, _ = select_all(alice, bob, match_id, av, bv)
             assert av["payload"]["phase"] == bv["payload"]["phase"] == "PREPARATION"
             before_start = datetime.now(UTC)
-            now[0] += 16_000_000_000
+            now[0] += av["payload"]["clocks"]["preparation_ms"] * 1_000_000
             assert client.portal is not None
             client.portal.call(app.state.runtime.tick)
             assert until(alice, "MatchStarted")["match_id"] == match_id
@@ -284,7 +284,7 @@ async def test_wss_full_draft_result_is_committed_by_real_backend(
     )
     assert stored["clock"] == {"initial_ms": 321000, "increment_ms": 0}
     assert stored["balance_version"] == "integration-1"
-    assert stored["rules_version"] == "match-draft-v1"
+    assert stored["rules_version"] == "match-draft-v2"
     assert stored["catalog_version"] == "java-86d2dba"
     assert stored["draft"]["status"] == "COMPLETE"
     assert len(stored["draft"]["actions"]) == 16

@@ -16,7 +16,15 @@ from mobachess_core.creation.state import (
     RevivalPlan,
 )
 from mobachess_core.draft.catalog import DraftCatalog, HeroDescriptor
-from mobachess_core.draft.state import Action, CompletedDraft, DraftSnapshot, Kind, Phase, Step
+from mobachess_core.draft.state import (
+    LEGACY_DRAFT_RULES,
+    Action,
+    CompletedDraft,
+    DraftSnapshot,
+    Kind,
+    Phase,
+    Step,
+)
 from mobachess_core.economy.gold import GOLD, BountyMark, GoldChange, GoldState
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
 from mobachess_core.hero.bolotnik.rules import BolotnikRules
@@ -28,6 +36,7 @@ from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.ebisu.luck import EBISU_LUCK, EbisuLuckState
 from mobachess_core.hero.ebisu.rules import EbisuRules
 from mobachess_core.hero.faun.mechanic import FAUN, Cloud, FaunState, Invisibility
+from mobachess_core.hero.faun.rules import FaunRules
 from mobachess_core.hero.ginseng.rules import GinsengRules
 from mobachess_core.hero.leshy.mechanic import LESHY, LeshyState, Tree, Vine
 from mobachess_core.hero.moleminer.mines import MINES, Blast, MineCell, MineState, Trigger
@@ -322,9 +331,19 @@ class _Encoder(_Budget):
                             and not getattr(value, f.name)
                         )
                         or (
+                            type(value) in (MatchDraftState, DraftSnapshot)
+                            and f.name == "rules_version"
+                            and value.rules_version == LEGACY_DRAFT_RULES
+                        )
+                        or (
                             type(value) is LightningState
                             and f.name in {"permanent", "temporary"}
                             and not getattr(value, f.name)
+                        )
+                        or (
+                            type(value) is FaunRules
+                            and f.name == "diamond_cast"
+                            and not value.diamond_cast
                         )
                         or (
                             type(value) is ZeusRules
@@ -335,6 +354,11 @@ class _Encoder(_Budget):
                             type(value) is BolotnikRules
                             and f.name == "random_ambush"
                             and not value.random_ambush
+                        )
+                        or (
+                            type(value) is BolotnikRules
+                            and f.name == "ultimate_radius"
+                            and value.ultimate_radius == 3
                         )
                         or (
                             type(value) is BountyCrowRules
@@ -463,10 +487,18 @@ class _Decoder(_Budget):
                 <= set(raw)
                 <= expected
             )
+            legacy_draft = (
+                cls in (MatchDraftState, DraftSnapshot)
+                and type(raw) is dict
+                and set(raw) == expected - {"rules_version"}
+            )
             legacy_lightning = (
                 cls is LightningState
                 and type(raw) is dict
                 and expected - {"permanent", "temporary"} <= set(raw) <= expected
+            )
+            legacy_faun = (
+                cls is FaunRules and type(raw) is dict and set(raw) == expected - {"diamond_cast"}
             )
             legacy_zeus = (
                 cls is ZeusRules
@@ -476,7 +508,8 @@ class _Decoder(_Budget):
             legacy_bolotnik = (
                 cls is BolotnikRules
                 and type(raw) is dict
-                and set(raw) == expected - {"random_ambush"}
+                and set(raw) < expected
+                and expected - set(raw) <= {"random_ambush", "ultimate_radius"}
             )
             legacy_crow = (
                 cls is BountyCrowRules
@@ -509,7 +542,9 @@ class _Decoder(_Budget):
                 or type(raw) is not dict
                 or (
                     set(raw) != expected
+                    and not legacy_draft
                     and not legacy_lightning
+                    and not legacy_faun
                     and not legacy_zeus
                     and not legacy_bolotnik
                     and not legacy_crow
@@ -523,10 +558,15 @@ class _Decoder(_Budget):
             ):
                 raise ValueError("Unknown recovery type or fields")
             field_values = {name: self.value(value, depth + 1) for name, value in raw.items()}
+            if legacy_draft:
+                field_values["rules_version"] = LEGACY_DRAFT_RULES
+            if legacy_faun:
+                field_values["diamond_cast"] = False
             if legacy_zeus:
                 field_values["permanent_charges"] = False
             if legacy_bolotnik:
-                field_values["random_ambush"] = False
+                field_values.setdefault("random_ambush", False)
+                field_values.setdefault("ultimate_radius", 3)
             if legacy_crow:
                 field_values["steal_halves"] = 4
             if legacy_shiva:

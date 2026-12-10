@@ -5,7 +5,7 @@ from dataclasses import dataclass
 class SunWukongRules:
     shapeshift_cooldown: int = 4
     shapeshift_turns: int = 1
-    ultimate_captures: int = 1
+    ultimate_captures: int = 2
 
     def __post_init__(self) -> None:
         if not (

@@ -8,6 +8,9 @@ from types import MappingProxyType
 from mobachess_core.draft.catalog import DraftCatalog
 from mobachess_core.state.models import Position, Side
 
+LEGACY_DRAFT_RULES = "match-draft-v1"
+CURRENT_DRAFT_RULES = "match-draft-v2"
+
 
 class Phase(StrEnum):
     SELECTION = "SELECTION"
@@ -64,6 +67,7 @@ class DraftSnapshot:
     assignments: Mapping[Position, str]
     actions: tuple[Action, ...]
     catalog: DraftCatalog
+    rules_version: str = CURRENT_DRAFT_RULES
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "bans", tuple(self.bans))

@@ -23,7 +23,8 @@ async def test_real_auto_actions_survive_completion_and_roundtrip(tmp_path: Path
     assert len(transcript.actions) == 16
     assert all(item.automatic for item in transcript.actions)
     assert transcript.actions[2].kind.value == "PICK"
-    assert transcript.actions[6].kind.value == "BAN"
+    assert transcript.actions[4].kind.value == "BAN"
+    assert transcript.rules_version == "match-draft-v2"
     assert store.load(service.match_id) == transcript
     await service.completed_draft()
     await service.tick()
@@ -250,45 +251,47 @@ async def test_draft_view_is_pure_recipient_specific_and_uses_floor_milliseconds
 
 
 @pytest.mark.asyncio
-async def test_preparation_view_only_offers_own_placements_and_keeps_both_assignments(
-    tmp_path: Path,
-) -> None:
+async def test_preparation_view_hides_opponent_assignments_until_completion(tmp_path: Path) -> None:
     from mobachess_server.draft.views import draft_view
 
+    now = [0]
     service = DraftService(
-        str(uuid4()), MatchDraft(clock=lambda: 0), LocalDraftTranscriptStore(tmp_path)
+        str(uuid4()), MatchDraft(clock=lambda: now[0]), LocalDraftTranscriptStore(tmp_path)
     )
     while service.snapshot().phase is Phase.SELECTION:
         expected = service.snapshot().expected
         assert expected is not None
         await service.choose(expected.side, service.available_heroes()[0])
-    white_hero = service.snapshot().rosters[Side.WHITE][0]
-    black_hero = service.snapshot().rosters[Side.BLACK][0]
-    white_square = service.placement_targets(Side.WHITE, white_hero)[0]
-    black_square = service.placement_targets(Side.BLACK, black_hero)[0]
-    await service.place(Side.WHITE, white_hero, white_square)
-    await service.place(Side.BLACK, black_hero, black_square)
-    white = draft_view(service, Side.WHITE)
-    black = draft_view(service, Side.BLACK)
-    assert white["phase"] == "PREPARATION" and white["expected"] is None
-    assert white["available_heroes"] == [] and black["available_heroes"] == []
-    assert set(white["placement_targets"]) == set(service.snapshot().rosters[Side.WHITE])
-    assert set(black["placement_targets"]) == set(service.snapshot().rosters[Side.BLACK])
-    assert (
-        white["assignments"]
-        == black["assignments"]
-        == [
+    for side in Side:
+        hero = service.snapshot().rosters[side][0]
+        square = service.placement_targets(side, hero)[0]
+        assert (await service.place(side, hero, square)).accepted
+    before, version = service.snapshot(), service.version
+    for side in Side:
+        view = draft_view(service, side)
+        assert view["phase"] == "PREPARATION" and view["expected"] is None
+        assert view["available_heroes"] == []
+        assert set(view["placement_targets"]) == set(before.rosters[side])
+        assert view["rosters"] == {color.value: list(before.rosters[color]) for color in Side}
+        assert view["assignments"] == [
             {
                 "hero_id": hero,
                 "side": side.value,
                 "square": {"row": square.row, "column": square.column},
             }
-            for square, hero, side in sorted(
-                ((white_square, white_hero, Side.WHITE), (black_square, black_hero, Side.BLACK))
-            )
+            for square, hero in before.assignments.items()
+            if hero in before.rosters[side]
         ]
-    )
-    assert white["clocks"]["preparation_ms"] == 60000
+        assert view["clocks"]["preparation_ms"] == 60000
+    assert service.snapshot() == before and service.version == version
+    assert len(service.snapshot().assignments) == 2
+
+    now[0] = 60_000_000_000
+    await service.tick()
+    assert service.snapshot().phase is Phase.COMPLETE
+    white, black = draft_view(service, Side.WHITE), draft_view(service, Side.BLACK)
+    assert len(white["assignments"]) == 10
+    assert white["assignments"] == black["assignments"]
 
 
 @pytest.mark.asyncio

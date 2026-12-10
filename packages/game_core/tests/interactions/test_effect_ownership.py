@@ -10,6 +10,7 @@ from mobachess_core.hero.phoenix.mechanic import PHOENIX, Incubation, PhoenixSta
 from mobachess_core.mechanic.storage import MechanicStates
 from mobachess_core.replay.engine import ReplayCommand, ReplayRecorder, replay
 from mobachess_core.state.models import Body, Piece, Position, Side
+from support.legacy_heroes import legacy_ebisu_registry
 
 W, B = Side.WHITE, Side.BLACK
 
@@ -40,6 +41,7 @@ def test_public_borrowed_forest_survives_hatching_recovery_and_verified_replay()
             piece(10, B, Body.PAWN, "c5"),
         ),
         active=B,
+        registry=legacy_ebisu_registry(),
         clock=lambda: 0,
         castling_rights=frozenset(),
     )

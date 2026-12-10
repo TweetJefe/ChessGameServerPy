@@ -6,16 +6,29 @@ import pytest
 from mobachess_core.core.game import Game
 from mobachess_core.hero.ability import AbilityRequest
 from mobachess_core.hero.bolotnik.bolotnik import BolotnikHero
+from mobachess_core.hero.bolotnik.definition import definition as bolotnik
 from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN, MudCell, TerrainState
 from mobachess_core.hero.bolotnik.volley import BOLOTNIK_VOLLEY, BolotnikState
-from mobachess_core.hero.defaults import default_registry
+from mobachess_core.hero.defaults import default_registry as current_registry
+from mobachess_core.hero.registry import HeroRegistry
 from mobachess_core.items.state import ITEMS, BoardItem, EquippedItem, ItemState
 from mobachess_core.mechanic.storage import MechanicStates
 from mobachess_core.persistence.codec import decode_value, encode_value
 from mobachess_core.persistence.incremental import StateEncoder
 from mobachess_core.replay.engine import ReplayCommand, ReplayRecorder, replay
 from mobachess_core.state.models import Body, Piece, PieceStatus, Position, Side
+
+
+def default_registry() -> HeroRegistry:
+    # Упорядоченные старые сценарии залпа явно сохраняют прежний радиус.
+    return HeroRegistry(
+        tuple(
+            bolotnik(BolotnikRules(ultimate_radius=3)) if d.id == "BOLOTNIK" else d
+            for d in current_registry().definitions
+        )
+    )
+
 
 W, B = Side.WHITE, Side.BLACK
 ORIGIN = Position(3, 3)
@@ -38,6 +51,7 @@ def game(*extra: Piece, items: ItemState = ItemState()) -> Game:
             MechanicStates().with_state(BOLOTNIK_VOLLEY, BolotnikState(0)).with_state(ITEMS, items)
         ),
         castling_rights=frozenset(),
+        registry=default_registry(),
         clock=lambda: 0,
     )
 
@@ -145,7 +159,9 @@ def test_random_candidates_always_exclude_kings_and_are_inside_nominal_radius() 
     for seed in range(80):
         mechanics = snapshot.mechanics.with_state(BOLOTNIK_VOLLEY, BolotnikState(seed))
         context = default_registry().context({p.id: p for p in snapshot.pieces}, 1, mechanics)
-        effect = BolotnikHero().preview(context, AbilityRequest(3, "AMBUSH", None))
+        effect = BolotnikHero(BolotnikRules(ultimate_radius=3)).preview(
+            context, AbilityRequest(3, "AMBUSH", None)
+        )
         destinations = [
             Position(*(int(c) for c in cell.split(",")))
             for cell in dict(effect.events[0].effect_attributes)["destinations"].split(";")
@@ -170,7 +186,7 @@ def test_native_replay_and_checkpoint_preserve_draw_and_correlated_events() -> N
 
 
 def test_missing_profile_flag_decodes_legacy_and_keeps_canonical_encoding() -> None:
-    legacy = BolotnikRules(ultimate_captures=2, random_ambush=False)
+    legacy = BolotnikRules(ultimate_captures=2, random_ambush=False, ultimate_radius=3)
     encoded = encode_value(legacy)
     assert "random_ambush" not in encoded["value"]["fields"]
     assert decode_value(encoded) == legacy
@@ -259,7 +275,9 @@ def test_telescope_expands_candidate_pool_but_foreign_mud_and_branches_stay_excl
         context = default_registry().context(
             pieces, 1, state.with_state(BOLOTNIK_VOLLEY, BolotnikState(seed))
         )
-        effect = BolotnikHero().preview(context, AbilityRequest(3, "AMBUSH", None))
+        effect = BolotnikHero(BolotnikRules(ultimate_radius=3)).preview(
+            context, AbilityRequest(3, "AMBUSH", None)
+        )
         destinations = [
             Position(*(int(c) for c in cell.split(",")))
             for cell in dict(effect.events[0].effect_attributes)["destinations"].split(";")

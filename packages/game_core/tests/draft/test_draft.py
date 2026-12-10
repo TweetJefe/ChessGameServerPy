@@ -76,8 +76,6 @@ def test_exact_mixed_order_quotas_and_immutable_history() -> None:
         "BB",
         "BP",
         "WP",
-        "WP",
-        "BP",
         "BB",
         "WB",
         "WP",
@@ -88,6 +86,8 @@ def test_exact_mixed_order_quotas_and_immutable_history() -> None:
         "BB",
         "WP",
         "BP",
+        "BP",
+        "WP",
     )
     before = draft.snapshot()
     fill(draft)
@@ -128,11 +128,21 @@ def test_rejections_and_repeated_selection_do_not_add_actions() -> None:
 @pytest.mark.parametrize(
     ("prefix", "hero"),
     [
-        (("FAUN", "BOLOTNIK", "BOUNTY_CROW", "MOLEMINER", "LUMESHARD", "GINSENG"), "CLOWNGANGER"),
-        (("SHIVA", "ZEUS", "BOUNTY_CROW", "MOLEMINER", "LUMESHARD", "GINSENG"), "PUDGE"),
-        (("SHIVA", "ZEUS", "FAUN", "CLOWNGANGER"), "PHOENIX"),
+        (("FAUN", "BOLOTNIK", "BOUNTY_CROW", "MOLEMINER"), "CLOWNGANGER"),
+        (("SHIVA", "ZEUS", "BOUNTY_CROW", "MOLEMINER"), "PUDGE"),
+        (("SHIVA", "ZEUS", "FAUN", "CLOWNGANGER", "LUMESHARD", "GINSENG"), "PHOENIX"),
         (
-            ("SHIVA", "ZEUS", "FAUN", "BOUNTY_CROW", "MOLEMINER", "GINSENG", "ARES", "BOLOTNIK"),
+            (
+                "SHIVA",
+                "ZEUS",
+                "FAUN",
+                "BOUNTY_CROW",
+                "LUMESHARD",
+                "ARES",
+                "MOLEMINER",
+                "GINSENG",
+                "PUDGE",
+            ),
             "CHRONOMLIN",
         ),
     ],
@@ -162,10 +172,10 @@ def test_pure_queries_and_reserve_persists_across_consecutive_actions() -> None:
     assert snap.reserve_ns[Side.WHITE] == 50 * NS and snap.action_ns == 0
     assert not snap.actions
     assert draft.tick() == snap
-    choose(draft, "SHIVA", "ZEUS", "FAUN", "BOUNTY_CROW")
+    choose(draft, "SHIVA", "ZEUS", "FAUN", "BOUNTY_CROW", "LUMESHARD", "GINSENG")
     assert draft.snapshot().action_ns == ACTION_NS
     clock.now += 25 * NS
-    choose(draft, "LUMESHARD")
+    choose(draft, "ARES")
     assert draft.snapshot().reserve_ns[Side.WHITE] == 45 * NS
     assert draft.snapshot().actions[0].elapsed_ns == 30 * NS
     assert draft.snapshot().actions[-1].elapsed_ns == 25 * NS

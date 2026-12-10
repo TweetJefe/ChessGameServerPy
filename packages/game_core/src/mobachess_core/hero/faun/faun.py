@@ -33,7 +33,12 @@ class FaunHero(ResourceHero):
                 abs(request.target.row - actor.position.row),
                 abs(request.target.column - actor.position.column),
             )
-            if max(dr, dc) > context.spell_range(actor, 2) or dr and dc and dr != dc:
+            radius = context.spell_range(actor, 2)
+            if self.rules.diamond_cast:
+                in_range = dr + dc <= radius
+            else:
+                in_range = max(dr, dc) <= radius and (dr == 0 or dc == 0 or dr == dc)
+            if not in_range:
                 return HeroEffect("ABILITY_OUT_OF_RANGE")
             state = replace(
                 state,

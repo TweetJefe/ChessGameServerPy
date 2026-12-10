@@ -4,13 +4,32 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from mobachess_core.core.game import Game
+from mobachess_core.hero.defaults import default_registry
+from mobachess_core.hero.phoenix.definition import definition as phoenix
+from mobachess_core.hero.phoenix.rules import PhoenixRules
+from mobachess_core.hero.registry import HeroRegistry
 from mobachess_server.app import create_app
+from mobachess_server.match.scenarios import create_game
 from mobachess_server.settings import Settings
 from support.ws import authenticate, command, join, public_board, until
 
 
 @pytest.fixture
-def life_clients(tmp_path: Path) -> Iterator[TestClient]:
+def life_clients(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    def historical_game(settings: Settings, clock: Any) -> Game:
+        current = create_game(settings, clock)
+        registry = HeroRegistry(
+            tuple(
+                phoenix(PhoenixRules(ultimate_captures=1, egg_turns=2)) if d.id == "PHOENIX" else d
+                for d in default_registry().definitions
+            )
+        )
+        return Game.from_pieces(
+            current.snapshot().pieces, clock=clock, seconds=settings.seconds, registry=registry
+        )
+
+    monkeypatch.setattr("mobachess_server.room.runtime.create_game", historical_game)
     settings = Settings(
         local_mode=True, game_setup="life_trio_demo", tick_seconds=1, result_directory=tmp_path
     )
