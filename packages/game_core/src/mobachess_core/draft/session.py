@@ -12,39 +12,47 @@ if TYPE_CHECKING:
     from mobachess_core.persistence.recovery import MatchDraftState
 
 from mobachess_core.draft.catalog import QUOTAS, DraftCatalog
-from mobachess_core.draft.state import Action, CompletedDraft, DraftSnapshot, Kind, Phase, Step
+from mobachess_core.draft.state import (
+    CURRENT_DRAFT_RULES,
+    LEGACY_DRAFT_RULES,
+    Action,
+    CompletedDraft,
+    DraftSnapshot,
+    Kind,
+    Phase,
+    Step,
+)
 from mobachess_core.state.models import ActionResult, Position, Side
 
 ACTION_NS = 20_000_000_000
 RESERVE_NS = 60_000_000_000
 PREPARATION_NS = 60_000_000_000
-ORDER = tuple(
-    Step(Side.WHITE if side == "W" else Side.BLACK, Kind.BAN if kind == "B" else Kind.PICK)
-    for side, kind in (
-        "WB",
-        "BB",
-        "BP",
-        "WP",
-        "WP",
-        "BP",
-        "BB",
-        "WB",
-        "WP",
-        "BP",
-        "BP",
-        "WP",
-        "WB",
-        "BB",
-        "WP",
-        "BP",
-    )
-)
+
+
+def _steps(sequence: str) -> tuple[Step, ...]:
+    steps = {
+        "WB": Step(Side.WHITE, Kind.BAN),
+        "BB": Step(Side.BLACK, Kind.BAN),
+        "WP": Step(Side.WHITE, Kind.PICK),
+        "BP": Step(Side.BLACK, Kind.PICK),
+    }
+    return tuple(steps[code] for code in sequence.split())
+
+
+ORDER = _steps("WB BB  BP WP  BB WB  WP BP BP WP  WB BB  WP BP BP WP")
+_LEGACY_ORDER = _steps("WB BB  BP WP WP BP  BB WB  WP BP BP WP  WB BB  WP BP")
 
 
 class MatchDraft:
     def __init__(
-        self, clock: Callable[[], int] = monotonic_ns, catalog: DraftCatalog | None = None
+        self,
+        clock: Callable[[], int] = monotonic_ns,
+        catalog: DraftCatalog | None = None,
+        *,
+        rules_version: str = CURRENT_DRAFT_RULES,
     ) -> None:
+        self._order = MatchDraft.order(rules_version)
+        self._rules_version = rules_version
         self._catalog = catalog if catalog is not None else DraftCatalog()
         self._clock = clock
         self._started = self._last_read = clock()
@@ -56,7 +64,9 @@ class MatchDraft:
         self._assignments: dict[Position, str] = {}
         self._actions: list[Action] = []
         self._completed: CompletedDraft | None = None
-        if len(self.catalog.heroes) < len(ORDER) or not self._feasible(self._bans, self._rosters):
+        if len(self.catalog.heroes) < len(self._order) or not self._feasible(
+            self._bans, self._rosters
+        ):
             raise ValueError("Catalog cannot fill this draft")
 
     def export_state(self) -> "MatchDraftState":
@@ -79,6 +89,8 @@ class MatchDraft:
         Every mutable container belongs exclusively to the returned aggregate.
         """
         candidate = object.__new__(MatchDraft)
+        candidate._order = self._order
+        candidate._rules_version = self._rules_version
         candidate._catalog = self._catalog
         candidate._clock = self._clock
         candidate._started = self._started
@@ -98,8 +110,13 @@ class MatchDraft:
         return self._catalog
 
     @staticmethod
-    def order() -> tuple[Step, ...]:
-        return ORDER
+    def order(rules_version: str = CURRENT_DRAFT_RULES) -> tuple[Step, ...]:
+        """Look up a schedule by version. For a live room, pass its snapshot.rules_version."""
+        if rules_version == CURRENT_DRAFT_RULES:
+            return ORDER
+        if rules_version == LEGACY_DRAFT_RULES:
+            return _LEGACY_ORDER
+        raise ValueError(f"Unknown draft rules version: {rules_version}")
 
     def _now(self) -> int:
         value = self._clock()
@@ -112,7 +129,7 @@ class MatchDraft:
         elapsed = self._last_read - self._started
         remaining = dict(self._reserve)
         basic = preparation = 0
-        expected = ORDER[self._step] if self._phase is Phase.SELECTION else None
+        expected = self._order[self._step] if self._phase is Phase.SELECTION else None
         if expected is not None:
             basic = max(0, ACTION_NS - elapsed)
             remaining[expected.side] = max(
@@ -132,6 +149,7 @@ class MatchDraft:
             self._assignments,
             tuple(self._actions),
             self.catalog,
+            self._rules_version,
         )
 
     def tick(self) -> DraftSnapshot:
@@ -151,7 +169,7 @@ class MatchDraft:
 
     def _advance(self, time: int) -> None:
         while self._phase is Phase.SELECTION:
-            budget = ACTION_NS + self._reserve[ORDER[self._step].side]
+            budget = ACTION_NS + self._reserve[self._order[self._step].side]
             if time - self._started < budget:
                 return
             self._commit(self.available_heroes()[0], True, budget, self._started + budget)
@@ -173,7 +191,7 @@ class MatchDraft:
     def _legal(self, hero: str) -> bool:
         bans = list(self._bans)
         picks = {s: list(v) for s, v in self._rosters.items()}
-        action = ORDER[self._step]
+        action = self._order[self._step]
         if action.kind is Kind.BAN:
             bans.append(hero)
         else:
@@ -197,7 +215,7 @@ class MatchDraft:
         return True
 
     def choose(self, side: Side, hero_id: str) -> ActionResult:
-        kind = ORDER[self._step].kind if self._phase is Phase.SELECTION else Kind.PICK
+        kind = self._order[self._step].kind if self._phase is Phase.SELECTION else Kind.PICK
         return self._act(side, hero_id, kind)
 
     def ban(self, side: Side, hero_id: str) -> ActionResult:
@@ -212,9 +230,9 @@ class MatchDraft:
         self._advance(time)
         if self._step != requested:
             return ActionResult(False, "ACTION_EXPIRED")
-        if self._phase is not Phase.SELECTION or ORDER[self._step].kind is not kind:
+        if self._phase is not Phase.SELECTION or self._order[self._step].kind is not kind:
             return ActionResult(False, "WRONG_PHASE")
-        if ORDER[self._step].side is not side:
+        if self._order[self._step].side is not side:
             return ActionResult(False, "WRONG_SIDE")
         if not self._unused(hero):
             return ActionResult(False, "UNAVAILABLE_HERO")
@@ -224,7 +242,7 @@ class MatchDraft:
         return ActionResult(True, "SUCCESS")
 
     def _commit(self, hero: str, automatic: bool, elapsed: int, time: int) -> None:
-        action = ORDER[self._step]
+        action = self._order[self._step]
         self._reserve[action.side] -= max(0, elapsed - ACTION_NS)
         if action.kind is Kind.BAN:
             self._bans.append(hero)
@@ -233,7 +251,7 @@ class MatchDraft:
         self._actions.append(Action(self._step, action.side, action.kind, hero, automatic, elapsed))
         self._step += 1
         self._started = time
-        if self._step == len(ORDER):
+        if self._step == len(self._order):
             self._phase = Phase.PREPARATION
 
     def placement_targets(self, side: Side, hero_id: str) -> tuple[Position, ...]:

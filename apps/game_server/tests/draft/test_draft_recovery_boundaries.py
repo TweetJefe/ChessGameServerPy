@@ -5,12 +5,14 @@ from uuid import uuid4
 
 import pytest
 from mobachess_core.draft.session import MatchDraft
-from mobachess_core.draft.state import Phase
+from mobachess_core.draft.state import CURRENT_DRAFT_RULES, LEGACY_DRAFT_RULES, Phase
 from mobachess_core.persistence.codec import decode_value, encode_value
+from mobachess_core.persistence.incremental import StateEncoder
 from mobachess_core.state.models import Side
 from mobachess_server.draft.domain import DraftTranscript
 from mobachess_server.draft.local_store import LocalDraftTranscriptStore
 from mobachess_server.draft.service import DraftService
+from mobachess_server.draft.views import draft_view
 
 
 class MemoryTranscripts:
@@ -46,24 +48,45 @@ async def test_malformed_restored_transcript_fields_raise_value_error(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("rules_version", [LEGACY_DRAFT_RULES, CURRENT_DRAFT_RULES])
 @pytest.mark.parametrize("offset", [-1, 0, 1])
 async def test_each_selection_deadline_and_preparation_continue_after_real_archive_restart(
-    tmp_path: Path, offset: int
+    tmp_path: Path, offset: int, rules_version: str
 ) -> None:
     now = [0]
     store = LocalDraftTranscriptStore(tmp_path)
     match = str(uuid4())
-    service = DraftService(match, MatchDraft(clock=lambda: now[0]), store)
+    service = DraftService(
+        match, MatchDraft(clock=lambda: now[0], rules_version=rules_version), store
+    )
 
     def restart() -> None:
         nonlocal service
         before, version = service.snapshot(), service.version
         archive = store.load(match)
+        assert archive is not None and archive.rules_version == rules_version
+        core = service.export_state()["core_state"]
+        encoded = encode_value(core)
+        assert StateEncoder().encode(core) == encoded
+        if rules_version == LEGACY_DRAFT_RULES:
+            assert "rules_version" not in encoded["value"]["fields"]
+        else:
+            assert encoded["value"]["fields"]["rules_version"] == rules_version
         state: Any = decode_value(json.loads(json.dumps(encode_value(service.export_state()))))
         now[0] = 0  # New monotonic anchor; downtime does not consume reserve.
         service = DraftService.restore_state(state, store, clock=lambda: now[0])
         assert service.snapshot() == before and service.version == version
         assert service.transcript == archive
+        if service.snapshot().step == 4:
+            # Both versions have the same four accepted actions and different next steps.
+            expected = (
+                {"side": "WHITE", "kind": "PICK"}
+                if rules_version == LEGACY_DRAFT_RULES
+                else {"side": "BLACK", "kind": "BAN"}
+            )
+            for side in Side:
+                view: Any = draft_view(service, side)
+                assert view["order"][4] == view["expected"] == expected
 
     for step in range(16):
         snapshot = service.snapshot()

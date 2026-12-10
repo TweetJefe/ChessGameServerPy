@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from mobachess_core.draft.session import MatchDraft
+from mobachess_core.draft.state import LEGACY_DRAFT_RULES
 from mobachess_core.state.models import Position, Side
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/java_draft_commands.ndjson"
@@ -54,7 +55,7 @@ def state(draft):
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
-def test_new_match_draft_matches_java(scenario, monkeypatch):
+def test_legacy_match_draft_matches_java(scenario, monkeypatch):
     # Frozen Java fixtures describe the historical 15-second preparation contract.
     # The current 60-second default is checked separately by core and online tests.
     monkeypatch.setattr("mobachess_core.draft.session.PREPARATION_NS", 15_000_000_000)
@@ -67,7 +68,7 @@ def test_new_match_draft_matches_java(scenario, monkeypatch):
         op = command["op"]
         code = completed = None
         if op == "reset":
-            draft = MatchDraft(clock=lambda: now[0])
+            draft = MatchDraft(clock=lambda: now[0], rules_version=LEGACY_DRAFT_RULES)
         elif op == "tick":
             draft.tick()
         elif op in ("ban", "pick"):

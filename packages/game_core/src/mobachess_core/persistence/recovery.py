@@ -7,7 +7,7 @@ from types import FunctionType, MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from mobachess_core.draft.catalog import DraftCatalog
-from mobachess_core.draft.state import Action, CompletedDraft, Kind, Phase
+from mobachess_core.draft.state import CURRENT_DRAFT_RULES, Action, CompletedDraft, Kind, Phase
 from mobachess_core.economy.gold import GOLD
 from mobachess_core.hero.ares.definition import definition as ares
 from mobachess_core.hero.bolotnik.definition import definition as bolotnik
@@ -94,6 +94,7 @@ class MatchDraftState:
     actions: tuple[Action, ...]
     completed: CompletedDraft | None
     elapsed_ns: int
+    rules_version: str = CURRENT_DRAFT_RULES
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "bans", tuple(self.bans))
@@ -340,21 +341,24 @@ def export_draft(draft: "MatchDraft") -> MatchDraftState:
         tuple(draft._actions),
         draft._completed,
         draft._last_read - draft._started,
+        draft._rules_version,
     )
 
 
 def restore_draft(state: MatchDraftState, clock: Callable[[], int]) -> "MatchDraft":
-    from mobachess_core.draft.session import ACTION_NS, ORDER, PREPARATION_NS, MatchDraft
+    from mobachess_core.draft.session import ACTION_NS, PREPARATION_NS, MatchDraft
 
     if (
         not isinstance(state, MatchDraftState)
         or not _positive_int(state.elapsed_ns)
         or not _positive_int(state.step)
-        or state.step > len(ORDER)
+        or state.step > len(MatchDraft.order(state.rules_version))
     ):
         raise ValueError("Invalid draft recovery counters")
     now = [0]
-    draft = MatchDraft(clock=lambda: now[0], catalog=state.catalog)
+    draft = MatchDraft(
+        clock=lambda: now[0], catalog=state.catalog, rules_version=state.rules_version
+    )
     for action in state.actions:
         if not _positive_int(action.elapsed_ns) or action.index != draft._step:
             raise ValueError("Invalid draft action sequence")
@@ -384,7 +388,7 @@ def restore_draft(state: MatchDraftState, clock: Callable[[], int]) -> "MatchDra
             draft._phase is not Phase.SELECTION
             or state.assignments
             or state.completed is not None
-            or state.elapsed_ns >= ACTION_NS + draft._reserve[ORDER[draft._step].side]
+            or state.elapsed_ns >= ACTION_NS + draft._reserve[draft._order[draft._step].side]
         ):
             raise ValueError("Invalid selection recovery phase")
     else:

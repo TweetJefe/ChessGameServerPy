@@ -25,6 +25,11 @@ def test_complete_draft_preparation_resume_and_real_game(tmp_path: Path) -> None
         assert av["state_version"] == 1
         assert len(av["payload"]["catalog"]) == 18
         assert bv["payload"]["available_heroes"] == []
+        order = av["payload"]["order"]
+        assert bv["payload"]["order"] == order
+        assert [step["side"][0] + step["kind"][0] for step in order] == (
+            "WB BB BP WP BB WB WP BP BP WP WB BB WP BP BP WP".split()
+        )
         _, wrong = act(a, match, 1, "DraftPick", {"hero_id": "PUDGE"})
         assert wrong["payload"]["code"] == "WRONG_PHASE"
         latest(a, 1)
@@ -58,7 +63,9 @@ def test_complete_draft_preparation_resume_and_real_game(tmp_path: Path) -> None
         latest(b, 2)
         av, bv, final_pick, final_receipt = select_all(a, b, match, av, bv)
         assert av["payload"]["clocks"]["preparation_ms"] == 60000
-        assert len(av["payload"]["actions"]) == 16
+        assert [
+            {"side": action["side"], "kind": action["kind"]} for action in av["payload"]["actions"]
+        ] == order
         assert Counter(x["side"] + x["kind"] for x in av["payload"]["actions"]) == {
             "WHITEBAN": 3,
             "BLACKBAN": 3,
@@ -79,6 +86,9 @@ def test_complete_draft_preparation_resume_and_real_game(tmp_path: Path) -> None
             assert placed["payload"]["accepted"]
             version = placed["state_version"]
             av, bv = latest(a, version), latest(b, version)
+            assert len(av["payload"]["assignments"]) == 1
+            assert av["payload"]["assignments"][0]["side"] == "WHITE"
+            assert bv["payload"]["assignments"] == []
         _, occupied = act(
             a, match, version, "PlaceHero", {"hero_id": pawns[1], "square": {"row": 1, "column": 1}}
         )
@@ -121,8 +131,8 @@ def test_complete_draft_preparation_resume_and_real_game(tmp_path: Path) -> None
                 and archive.phase is Phase.COMPLETE
                 and len(archive.actions) == 16
             )
-            b.send_json(final_pick)
-            assert until(b, "CommandResult", final_pick["request_id"]) == final_receipt
+            resumed.send_json(final_pick)
+            assert until(resumed, "CommandResult", final_pick["request_id"]) == final_receipt
             until(resumed, "Snapshot")
             until(b, "Snapshot")
             _, finished = act(b, match, 1, "DraftPick", {"hero_id": "PUDGE"})
@@ -208,7 +218,7 @@ def test_last_required_knights_cannot_be_banned(tmp_path: Path) -> None:
         match, av, bv = draft_join(a, b)
         # Bans leave precisely two knights, which neither player has selected.
         # Pick other roles until the next ban, then try removing one of those two.
-        sequence = ["BOLOTNIK", "FAUN", "BOUNTY_CROW", "MOLEMINER", "LUMESHARD", "ARES"]
+        sequence = ["BOLOTNIK", "FAUN", "BOUNTY_CROW", "MOLEMINER"]
         for hero in sequence:
             expected = av["payload"]["expected"]
             socket = a if expected["side"] == "WHITE" else b

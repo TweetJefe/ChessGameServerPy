@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from mobachess_core.draft.state import Action, DraftSnapshot, Phase
+from mobachess_core.draft.state import CURRENT_DRAFT_RULES, Action, DraftSnapshot, Phase
 
 
 @dataclass(frozen=True)
@@ -13,7 +13,7 @@ class DraftTranscript:
     phase: Phase
     catalog_ids: tuple[str, ...]
     catalog_version: str = "java-86d2dba"
-    rules_version: str = "match-draft-v1"
+    rules_version: str = CURRENT_DRAFT_RULES
     schema_version: int = 1
 
     def __post_init__(self) -> None:
@@ -25,4 +25,10 @@ class DraftTranscript:
 
     @classmethod
     def capture(cls, match_id: str, snapshot: DraftSnapshot) -> "DraftTranscript":
-        return cls(match_id, snapshot.actions, snapshot.phase, snapshot.catalog.heroes)
+        return cls(
+            match_id,
+            snapshot.actions,
+            snapshot.phase,
+            snapshot.catalog.heroes,
+            rules_version=snapshot.rules_version,
+        )

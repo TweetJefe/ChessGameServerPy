@@ -14,6 +14,7 @@ from types import MappingProxyType
 from typing import Any
 from weakref import WeakValueDictionary
 
+from mobachess_core.draft.state import LEGACY_DRAFT_RULES, DraftSnapshot
 from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bountycrow.rules import BountyCrowRules
 from mobachess_core.hero.clownganger.rules import ClowngangerRules
@@ -25,6 +26,7 @@ from mobachess_core.hero.zeus.rules import ZeusRules
 from mobachess_core.items.state import ItemState
 from mobachess_core.mechanic.storage import MechanicKey, MechanicStates
 from mobachess_core.persistence import codec
+from mobachess_core.persistence.recovery import MatchDraftState
 
 
 def _json(value: Any) -> bytes:
@@ -143,6 +145,11 @@ class StateEncoder:
                         and not item
                     )
                     or (type(value) is FaunRules and field.name == "diamond_cast" and not item)
+                    or (
+                        type(value) in (MatchDraftState, DraftSnapshot)
+                        and field.name == "rules_version"
+                        and item == LEGACY_DRAFT_RULES
+                    )
                     or (type(value) is ZeusRules and field.name == "permanent_charges" and not item)
                     or (type(value) is BolotnikRules and field.name == "random_ambush" and not item)
                     or (

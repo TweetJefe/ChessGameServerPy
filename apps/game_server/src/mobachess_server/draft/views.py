@@ -36,7 +36,8 @@ def draft_view(service: DraftService, viewer_side: Side) -> dict[str, object]:
         ],
         "quotas": {body.value: count for body, count in QUOTAS.items()},
         "order": [
-            {"side": step.side.value, "kind": step.kind.value} for step in MatchDraft.order()
+            {"side": step.side.value, "kind": step.kind.value}
+            for step in MatchDraft.order(snapshot.rules_version)
         ],
         "bans": list(snapshot.bans),
         "rosters": {side.value: list(snapshot.rosters[side]) for side in Side},
@@ -44,6 +45,7 @@ def draft_view(service: DraftService, viewer_side: Side) -> dict[str, object]:
         "assignments": [
             {"hero_id": hero, "side": owner[hero].value, "square": _square(square)}
             for square, hero in sorted(snapshot.assignments.items())
+            if snapshot.phase is Phase.COMPLETE or owner[hero] is viewer_side
         ],
         "placement_targets": {
             hero: [_square(square) for square in service.placement_targets(viewer_side, hero)]
