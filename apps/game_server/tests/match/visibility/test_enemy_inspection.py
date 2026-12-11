@@ -1,5 +1,6 @@
 from dataclasses import replace
 
+import pytest
 from mobachess_core.core.game import Game
 from mobachess_core.hero.clownganger.mechanic import CLOWN, ClownState, Illusion
 from mobachess_core.hero.faun.mechanic import FAUN, FaunState, Invisibility
@@ -75,14 +76,16 @@ def test_hidden_inventory_stays_hidden_and_becomes_inspectable_only_after_reveal
     assert inventories(view)[5] == ["KINGS_IMMUNITY", None, None]
     enemy = next(p for p in view["pieces"] if p["id"] == 5)
     assert not enemy["resources_visible"] and enemy["cooldown"] == 0
+    assert enemy["ultimate_ready"]
 
 
-def test_illusion_inventory_matches_source_and_uses_recipient_aliases() -> None:
+@pytest.mark.parametrize("charge", (0, 1))
+def test_illusion_inventory_matches_source_and_uses_recipient_aliases(charge: int) -> None:
     match = Game.from_pieces(
         (
             Piece(1, W, Body.KING, Position(0, 0)),
             Piece(2, B, Body.KING, Position(7, 7)),
-            Piece(4, B, Body.KNIGHT, Position(5, 5), "CLOWNGANGER"),
+            Piece(4, B, Body.KNIGHT, Position(5, 5), "CLOWNGANGER", ultimate_charge=charge),
             Piece(6, B, Body.KNIGHT, Position(4, 5), "ILLUSION"),
         ),
         mechanics=MechanicStates()
@@ -101,10 +104,18 @@ def test_illusion_inventory_matches_source_and_uses_recipient_aliases() -> None:
     assert 4 not in inv and 6 not in inv
     owner = PlayerViewBuilder().build(before, ViewerContext("black", B), identities=ids)
     assert inventories(owner)[6] == [None, None, None]
+    enemy_pieces = {p["id"]: p for p in enemy["pieces"]}
+    for identity in (4, 6):
+        projected = enemy_pieces[ids.alias(W, identity)]
+        assert projected["ultimate_ready"] is bool(charge)
+        assert projected["ultimate_charge"] == projected["cooldown"] == 0
+    owner_pieces = {p["id"]: p for p in owner["pieces"]}
+    assert owner_pieces[4]["ultimate_ready"] is bool(charge)
+    assert not owner_pieces[6]["ultimate_ready"]
     assert match.snapshot() == before
 
 
-def test_ultimate_price_is_public_but_accumulated_readiness_stays_private() -> None:
+def test_ultimate_price_and_readiness_are_public_while_charges_stay_private() -> None:
     match = game()
     snapshot = match.snapshot()
     for side in (W, B):
@@ -113,6 +124,8 @@ def test_ultimate_price_is_public_but_accumulated_readiness_stays_private() -> N
         assert pieces[1]["ultimate_cost"] == pieces[2]["ultimate_cost"] == 0
         assert pieces[3]["ultimate_cost"] == 1  # Ebisu has its own resource strategy.
         assert pieces[3]["ultimate_charge"] == (1 if side is W else 0)
+        assert pieces[3]["ultimate_ready"]
+        assert not pieces[1]["ultimate_ready"] and not pieces[2]["ultimate_ready"]
         assert pieces[4]["ultimate_cost"] > 0
         assert pieces[4]["ultimate_charge"] == (2 if side is B else 0)
     assert match.snapshot() == snapshot
@@ -142,5 +155,6 @@ def test_ultimate_price_uses_the_match_rules_including_legacy_profiles() -> None
             )
             piece = next(p for p in view["pieces"] if p["id"] == 3)
             assert piece["ultimate_cost"] == cost
+            assert piece["ultimate_ready"] is (cost == 2)
             assert piece["ultimate_charge"] == (2 if side is W else 0)
         assert match.snapshot() == before

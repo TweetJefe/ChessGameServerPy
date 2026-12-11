@@ -147,7 +147,8 @@ class PlayerViewBuilder:
                     "hero_id": piece.hero_id,
                     "hero_name": None,
                     "resources_visible": resources_visible(piece.side, viewer.side),
-                    "ultimate_cost": ultimate_cost(piece),
+                    "ultimate_cost": (cost := ultimate_cost(piece)),
+                    "ultimate_ready": cost > 0 and piece.ultimate_charge >= cost,
                     "cooldown": piece.cooldown if resources_visible(piece.side, viewer.side) else 0,
                     "ultimate_charge": piece.ultimate_charge
                     if resources_visible(piece.side, viewer.side)
