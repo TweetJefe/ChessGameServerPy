@@ -1,0 +1,493 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Архитектура игрового сервера MobaChess structural preview</title>
+<style>html{background:#0b1020;color:#f4f7ff}body{margin:0;padding:24px}svg{max-width:100%;height:auto}</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="11594" viewBox="0 0 960 11594">
+<rect width="100%" height="100%" fill="#0b1020"/>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif} .title{font-size:22px;font-weight:700;fill:#f4f7ff}.meta{font-size:12px;fill:#9fb0d0}.node{fill:#18233d;stroke:#71d7ff;stroke-width:1.5}.label{font-size:14px;fill:#f7fbff}.edge{stroke:#b984ff;stroke-width:2;fill:none}.edgeLabel{font-size:11px;fill:#dbc8ff}</style>
+<text class="title" x="32" y="36">Архитектура игрового сервера MobaChess</text>
+<rect x="24" y="62" width="912" height="1096" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="96">Сервисы и владельцы данных</text>
+<text class="meta" x="48" y="116">flowchart · structural preview · static evidence</text>
+<rect class="node" x="64" y="140" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="169">Клиент Java Kotlin LibGDX</text>
+<rect class="node" x="516" y="140" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="169">Caddy — внешний HTTPS и WSS</text>
+<rect class="node" x="64" y="216" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="245">Процесс backend — аккаунты и постоянные данные</text>
+<rect class="node" x="516" y="216" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="245">Процесс game — допуск и InviteLobby</text>
+<rect class="node" x="64" y="292" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="321">Тот же процесс game — Runtime и комнаты</text>
+<rect class="node" x="516" y="292" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="321">Тот же процесс game — Python game_core</text>
+<rect class="node" x="64" y="368" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="397">Локальный game_data — checkpoint и outbox</text>
+<rect class="node" x="516" y="368" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="397">Тот же процесс game — DeliveryWorker</text>
+<rect class="node" x="64" y="444" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="473">Внешняя PostgreSQL</text>
+<rect class="node" x="516" y="444" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="473">Процесс monitor — health и статусы outbox</text>
+<path class="edge" d="M254,188 L254,528 L706,528 L706,140"/>
+<text class="edgeLabel" x="48" y="542">HTTPS и WSS</text>
+<path class="edge" d="M706,188 L706,550 L254,550 L254,216"/>
+<text class="edgeLabel" x="48" y="564">HTTP API</text>
+<path class="edge" d="M706,188 L706,572 L706,572 L706,216"/>
+<text class="edgeLabel" x="48" y="586">WS /ws</text>
+<path class="edge" d="M706,264 L706,594 L254,594 L254,292"/>
+<text class="edgeLabel" x="48" y="608">проверенный игрок и команды</text>
+<path class="edge" d="M254,340 L254,616 L706,616 L706,292"/>
+<text class="edgeLabel" x="48" y="630">синхронные вызовы</text>
+<path class="edge" d="M254,340 L254,638 L254,638 L254,368"/>
+<text class="edgeLabel" x="48" y="652">durable commit</text>
+<path class="edge" d="M706,416 L706,660 L254,660 L254,368"/>
+<text class="edgeLabel" x="48" y="674">чтение и статусы outbox</text>
+<path class="edge" d="M706,416 L706,682 L254,682 L254,216"/>
+<text class="edgeLabel" x="48" y="696">gRPC SubmitResult и TLS</text>
+<path class="edge" d="M254,264 L254,704 L254,704 L254,444"/>
+<text class="edgeLabel" x="48" y="718">SQLAlchemy и asyncpg</text>
+<path class="edge" d="M706,492 L706,726 L254,726 L254,368"/>
+<text class="edgeLabel" x="48" y="740">чтение статусов</text>
+<path class="edge" d="M706,492 L706,748 L254,748 L254,292"/>
+<text class="edgeLabel" x="48" y="762">HTTP health</text>
+<path class="edge" d="M706,492 L706,770 L254,770 L254,216"/>
+<text class="edgeLabel" x="48" y="784">HTTP health</text>
+<rect x="24" y="1178" width="912" height="814" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="1212">От аккаунта к поиску и комнате</text>
+<text class="meta" x="48" y="1232">sequence · structural preview · static evidence</text>
+<rect class="node" x="64" y="1256" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="1285">Клиент</text>
+<rect class="node" x="516" y="1256" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="1285">Backend HTTP</text>
+<rect class="node" x="64" y="1332" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="1361">Game admission</text>
+<rect class="node" x="516" y="1332" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="1361">InviteLobby</text>
+<rect class="node" x="64" y="1408" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="1437">Runtime</text>
+<rect class="node" x="516" y="1408" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="1437">Room store</text>
+<path class="edge" d="M254,1304 L254,1492 L706,1492 L706,1256"/>
+<text class="edgeLabel" x="48" y="1506">POST /v1/game-access/ticket с access token</text>
+<path class="edge" d="M706,1304 L706,1514 L254,1514 L254,1256"/>
+<text class="edgeLabel" x="48" y="1528">Ed25519 ticket, server_url, expires_at</text>
+<path class="edge" d="M254,1304 L254,1536 L254,1536 L254,1332"/>
+<text class="edgeLabel" x="48" y="1550">WSS /ws и Authenticate с ticket</text>
+<path class="edge" d="M254,1380 L254,1558 L254,1558 L254,1332"/>
+<text class="edgeLabel" x="48" y="1572">Проверить подпись, audience, mode и срок</text>
+<path class="edge" d="M254,1380 L254,1580 L706,1580 L706,1332"/>
+<text class="edgeLabel" x="48" y="1594">Проверенный principal</text>
+<path class="edge" d="M706,1380 L706,1602 L254,1602 L254,1408"/>
+<text class="edgeLabel" x="48" y="1616">attach — заменить прежний socket</text>
+<path class="edge" d="M254,1456 L254,1624 L254,1624 L254,1256"/>
+<text class="edgeLabel" x="48" y="1638">Authenticated и active_match_id</text>
+<path class="edge" d="M254,1304 L254,1646 L706,1646 L706,1332"/>
+<text class="edgeLabel" x="48" y="1660">QueueJoin</text>
+<path class="edge" d="M706,1380 L706,1668 L254,1668 L254,1408"/>
+<text class="edgeLabel" x="48" y="1682">Выбрать public либо invite queue</text>
+<path class="edge" d="M254,1456 L254,1690 L254,1690 L254,1408"/>
+<text class="edgeLabel" x="48" y="1704">При наличии пары создать Room и match_id</text>
+<path class="edge" d="M254,1456 L254,1712 L706,1712 L706,1408"/>
+<text class="edgeLabel" x="48" y="1726">Сохранить комнаты, bindings и receipts</text>
+<path class="edge" d="M706,1456 L706,1734 L254,1734 L254,1408"/>
+<text class="edgeLabel" x="48" y="1748">Durable commit</text>
+<path class="edge" d="M254,1456 L254,1756 L254,1756 L254,1256"/>
+<text class="edgeLabel" x="48" y="1770">CommandResult, MatchFound, DraftSnapshot</text>
+<rect x="24" y="2012" width="912" height="1248" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="2046">Исполнение внутри одного игрового процесса</text>
+<text class="meta" x="48" y="2066">flowchart · structural preview · static evidence</text>
+<rect class="node" x="64" y="2090" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="2119">На соединение — reader task</text>
+<rect class="node" x="516" y="2090" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="2119">InviteLobby.gate — attach detach и поиск</text>
+<rect class="node" x="64" y="2166" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="2195">Одна task game-ticker — все обычные комнаты</text>
+<rect class="node" x="516" y="2166" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="2195">Один Runtime.lock — все обычные комнаты</text>
+<rect class="node" x="64" y="2242" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="2271">Room A, Room B, Room C — объекты в памяти</text>
+<rect class="node" x="516" y="2242" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="2271">Game, projections, encoding — event loop</text>
+<rect class="node" x="64" y="2318" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="2347">Файловый I/O — asyncio.to_thread</text>
+<rect class="node" x="516" y="2318" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="2347">Ограниченная outgoing queue каждого соединения</text>
+<rect class="node" x="64" y="2394" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="2423">На соединение — writer task</text>
+<rect class="node" x="516" y="2394" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="2423">На соединение — overflow_guard task</text>
+<rect class="node" x="64" y="2470" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="2499">Одна task result-delivery — вне Runtime.lock</text>
+<rect class="node" x="516" y="2470" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="2499">grpc.aio — ожидание backend</text>
+<path class="edge" d="M254,2138 L254,2554 L706,2554 L706,2090"/>
+<text class="edgeLabel" x="48" y="2568">attach detach QueueJoin QueueLeave</text>
+<path class="edge" d="M706,2138 L706,2576 L706,2576 L706,2166"/>
+<text class="edgeLabel" x="48" y="2590">вызов native runtime</text>
+<path class="edge" d="M254,2138 L254,2598 L706,2598 L706,2166"/>
+<text class="edgeLabel" x="48" y="2612">остальные команды</text>
+<path class="edge" d="M254,2214 L254,2620 L706,2620 L706,2166"/>
+<text class="edgeLabel" x="48" y="2634">tick</text>
+<path class="edge" d="M706,2214 L706,2642 L254,2642 L254,2242"/>
+<text class="edgeLabel" x="48" y="2656">последовательное изменение</text>
+<path class="edge" d="M254,2290 L254,2664 L706,2664 L706,2242"/>
+<text class="edgeLabel" x="48" y="2678">синхронный расчёт</text>
+<path class="edge" d="M706,2214 L706,2686 L254,2686 L254,2318"/>
+<text class="edgeLabel" x="48" y="2700">await записи под общим lock</text>
+<path class="edge" d="M706,2214 L706,2708 L706,2708 L706,2318"/>
+<text class="edgeLabel" x="48" y="2722">после durable commit</text>
+<path class="edge" d="M706,2366 L706,2730 L254,2730 L254,2394"/>
+<text class="edgeLabel" x="48" y="2744">send_json вне lock</text>
+<path class="edge" d="M706,2366 L706,2752 L706,2752 L706,2394"/>
+<text class="edgeLabel" x="48" y="2766">при переполнении закрыть socket</text>
+<path class="edge" d="M254,2518 L254,2774 L706,2774 L706,2470"/>
+<text class="edgeLabel" x="48" y="2788">отправить результат</text>
+<path class="edge" d="M254,2518 L254,2796 L706,2796 L706,2166"/>
+<text class="edgeLabel" x="48" y="2810">callback статуса доставки</text>
+<rect x="24" y="3280" width="912" height="824" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="3314">Жизненный цикл обычной комнаты</text>
+<text class="meta" x="48" y="3334">state · structural preview · static evidence</text>
+<rect class="node" x="64" y="3358" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="3387">Драфт SELECTION</text>
+<rect class="node" x="516" y="3358" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="3387">Драфт PREPARATION</text>
+<rect class="node" x="64" y="3434" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="3463">Драфт COMPLETE</text>
+<rect class="node" x="516" y="3434" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="3463">Game — активная партия</text>
+<rect class="node" x="64" y="3510" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="3539">Game — терминальный исход</text>
+<rect class="node" x="516" y="3510" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="3539">Драфт отменён</text>
+<rect class="node" x="64" y="3586" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="3615">Повторный выход — результат поражения</text>
+<path class="edge" d="M254,3406 L254,3670 L706,3670 L706,3358"/>
+<text class="edgeLabel" x="48" y="3684">завершены баны и пики</text>
+<path class="edge" d="M706,3406 L706,3692 L254,3692 L254,3434"/>
+<text class="edgeLabel" x="48" y="3706">истёк общий таймер подготовки</text>
+<path class="edge" d="M254,3482 L254,3714 L706,3714 L706,3434"/>
+<text class="edgeLabel" x="48" y="3728">оба участника присутствуют</text>
+<path class="edge" d="M706,3482 L706,3736 L254,3736 L254,3510"/>
+<text class="edgeLabel" x="48" y="3750">игровой исход, сдача или время</text>
+<path class="edge" d="M254,3406 L254,3758 L706,3758 L706,3510"/>
+<text class="edgeLabel" x="48" y="3772">первый выход или reconnect timeout</text>
+<path class="edge" d="M706,3406 L706,3780 L706,3780 L706,3510"/>
+<text class="edgeLabel" x="48" y="3794">первый выход или reconnect timeout</text>
+<path class="edge" d="M254,3482 L254,3802 L706,3802 L706,3510"/>
+<text class="edgeLabel" x="48" y="3816">Game ещё не создан — выход или timeout</text>
+<path class="edge" d="M254,3406 L254,3824 L254,3824 L254,3586"/>
+<text class="edgeLabel" x="48" y="3838">повторный добровольный выход</text>
+<path class="edge" d="M706,3406 L706,3846 L254,3846 L254,3586"/>
+<text class="edgeLabel" x="48" y="3860">повторный добровольный выход</text>
+<path class="edge" d="M254,3482 L254,3868 L254,3868 L254,3586"/>
+<text class="edgeLabel" x="48" y="3882">Game ещё не создан — повторный выход</text>
+<rect x="24" y="4124" width="912" height="934" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="4158">Успешная игровая команда от WSS до ответа</text>
+<text class="meta" x="48" y="4178">sequence · structural preview · static evidence</text>
+<rect class="node" x="64" y="4202" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="4231">Клиент</text>
+<rect class="node" x="516" y="4202" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="4231">WS reader</text>
+<rect class="node" x="64" y="4278" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="4307">Runtime</text>
+<rect class="node" x="516" y="4278" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="4307">ReplayRecorder и Game</text>
+<rect class="node" x="64" y="4354" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="4383">ActionEngine</text>
+<rect class="node" x="516" y="4354" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="4383">Room store</text>
+<rect class="node" x="64" y="4430" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="4459">WS writer</text>
+<path class="edge" d="M254,4250 L254,4514 L706,4514 L706,4202"/>
+<text class="edgeLabel" x="48" y="4528">MovePiece с request_id и expected_version</text>
+<path class="edge" d="M706,4250 L706,4536 L706,4536 L706,4202"/>
+<text class="edgeLabel" x="48" y="4550">Envelope, UUID, размер, rate limit</text>
+<path class="edge" d="M706,4250 L706,4558 L254,4558 L254,4278"/>
+<text class="edgeLabel" x="48" y="4572">handle — захватить общий lock и включить staging</text>
+<path class="edge" d="M254,4326 L254,4580 L254,4580 L254,4278"/>
+<text class="edgeLabel" x="48" y="4594">Текущее соединение, участие, dedup</text>
+<path class="edge" d="M254,4326 L254,4602 L706,4602 L706,4278"/>
+<text class="edgeLabel" x="48" y="4616">TICK и проверка актуальной версии</text>
+<path class="edge" d="M254,4326 L254,4624 L706,4624 L706,4278"/>
+<text class="edgeLabel" x="48" y="4638">Записать и выполнить ReplayCommand MOVE</text>
+<path class="edge" d="M706,4326 L706,4646 L254,4646 L254,4354"/>
+<text class="edgeLabel" x="48" y="4660">Подготовить действие из Context</text>
+<path class="edge" d="M254,4402 L254,4668 L706,4668 L706,4278"/>
+<text class="edgeLabel" x="48" y="4682">Prepared — изменения и события</text>
+<path class="edge" d="M706,4326 L706,4690 L706,4690 L706,4278"/>
+<text class="edgeLabel" x="48" y="4704">Проверить продолжение, опубликовать состояние</text>
+<path class="edge" d="M706,4326 L706,4712 L254,4712 L254,4278"/>
+<text class="edgeLabel" x="48" y="4726">ActionResult и новая версия</text>
+<path class="edge" d="M254,4326 L254,4734 L254,4734 L254,4278"/>
+<text class="edgeLabel" x="48" y="4748">Сохранить receipt и построить две проекции</text>
+<path class="edge" d="M254,4326 L254,4756 L706,4756 L706,4354"/>
+<text class="edgeLabel" x="48" y="4770">Сохранить общий checkpoint через to_thread</text>
+<path class="edge" d="M706,4402 L706,4778 L254,4778 L254,4278"/>
+<text class="edgeLabel" x="48" y="4792">WAL fsync завершён</text>
+<path class="edge" d="M254,4326 L254,4800 L254,4800 L254,4430"/>
+<text class="edgeLabel" x="48" y="4814">Перенести staged сообщения в outgoing</text>
+<path class="edge" d="M254,4478 L254,4822 L254,4822 L254,4202"/>
+<text class="edgeLabel" x="48" y="4836">CommandResult и персональный Snapshot</text>
+<rect x="24" y="5078" width="912" height="1150" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="5112">Ядро и границы игровой логики</text>
+<text class="meta" x="48" y="5132">flowchart · structural preview · static evidence</text>
+<rect class="node" x="64" y="5156" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="5185">Серверный Runtime — порядок и хранение</text>
+<rect class="node" x="516" y="5156" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="5185">ReplayRecorder — команда и точные clock reads</text>
+<rect class="node" x="64" y="5232" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="5261">Game — часы, ход, бюджет и публикация</text>
+<rect class="node" x="516" y="5232" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="5261">ActionEngine — подготовка действия</text>
+<rect class="node" x="64" y="5308" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="5337">rules.chess — геометрия и короли</text>
+<rect class="node" x="516" y="5308" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="5337">HeroRegistry и HeroDefinition — поведение и hooks</text>
+<rect class="node" x="64" y="5384" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="5413">Hero strategy — preview и HeroEffect</text>
+<rect class="node" x="516" y="5384" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="5413">Context, Piece, MechanicStates — данные партии</text>
+<rect class="node" x="64" y="5460" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="5489">turn, items, economy, creation, history и реакции</text>
+<rect class="node" x="516" y="5460" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="5489">Prepared — полный кандидат и события</text>
+<rect class="node" x="64" y="5536" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="5565">GameSnapshot — согласованное состояние</text>
+<path class="edge" d="M254,5204 L254,5620 L706,5620 L706,5156"/>
+<text class="edgeLabel" x="48" y="5634">доменная команда</text>
+<path class="edge" d="M706,5204 L706,5642 L254,5642 L254,5232"/>
+<text class="edgeLabel" x="48" y="5656">dispatch</text>
+<path class="edge" d="M254,5280 L254,5664 L706,5664 L706,5232"/>
+<text class="edgeLabel" x="48" y="5678">move или ability</text>
+<path class="edge" d="M706,5280 L706,5686 L254,5686 L254,5308"/>
+<text class="edgeLabel" x="48" y="5700">шахматные проверки</text>
+<path class="edge" d="M706,5280 L706,5708 L706,5708 L706,5308"/>
+<text class="edgeLabel" x="48" y="5722">герои и реакции</text>
+<path class="edge" d="M706,5356 L706,5730 L254,5730 L254,5384"/>
+<text class="edgeLabel" x="48" y="5744">preview</text>
+<path class="edge" d="M254,5432 L254,5752 L706,5752 L706,5384"/>
+<text class="edgeLabel" x="48" y="5766">читает</text>
+<path class="edge" d="M706,5280 L706,5774 L254,5774 L254,5460"/>
+<text class="edgeLabel" x="48" y="5788">общие механики</text>
+<path class="edge" d="M706,5280 L706,5796 L706,5796 L706,5460"/>
+<text class="edgeLabel" x="48" y="5810">возвращает</text>
+<path class="edge" d="M706,5508 L706,5818 L254,5818 L254,5232"/>
+<text class="edgeLabel" x="48" y="5832">Game принимает допустимый результат</text>
+<path class="edge" d="M254,5280 L254,5840 L254,5840 L254,5536"/>
+<text class="edgeLabel" x="48" y="5854">snapshot</text>
+<rect x="24" y="6248" width="912" height="932" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="6282">Как скрытые данные превращаются в два разных Snapshot</text>
+<text class="meta" x="48" y="6302">flowchart · structural preview · static evidence</text>
+<rect class="node" x="64" y="6326" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="6355">Один полный GameSnapshot</text>
+<rect class="node" x="516" y="6326" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="6355">ViewerContext WHITE из проверенного участника</text>
+<rect class="node" x="64" y="6402" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="6431">ViewerContext BLACK из проверенного участника</text>
+<rect class="node" x="516" y="6402" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="6431">История наблюдений и ID для WHITE</text>
+<rect class="node" x="64" y="6478" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="6507">История наблюдений и ID для BLACK</text>
+<rect class="node" x="516" y="6478" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="6507">PlayerViewBuilder — проекция WHITE</text>
+<rect class="node" x="64" y="6554" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="6583">PlayerViewBuilder — проекция BLACK</text>
+<rect class="node" x="516" y="6554" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="6583">Snapshot игроку WHITE</text>
+<rect class="node" x="64" y="6630" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="6659">Snapshot игроку BLACK</text>
+<path class="edge" d="M254,6374 L254,6714 L706,6714 L706,6478"/>
+<text class="edgeLabel" x="48" y="6728">общая версия состояния</text>
+<path class="edge" d="M254,6374 L254,6736 L254,6736 L254,6554"/>
+<text class="edgeLabel" x="48" y="6750">общая версия состояния</text>
+<path class="edge" d="M706,6374 L706,6758 L706,6758 L706,6478"/>
+<text class="edgeLabel" x="48" y="6772">сторона получателя</text>
+<path class="edge" d="M254,6450 L254,6780 L254,6780 L254,6554"/>
+<text class="edgeLabel" x="48" y="6794">сторона получателя</text>
+<path class="edge" d="M706,6450 L706,6802 L706,6802 L706,6478"/>
+<text class="edgeLabel" x="48" y="6816">только разрешённая история</text>
+<path class="edge" d="M254,6526 L254,6824 L254,6824 L254,6554"/>
+<text class="edgeLabel" x="48" y="6838">только разрешённая история</text>
+<path class="edge" d="M706,6526 L706,6846 L706,6846 L706,6554"/>
+<text class="edgeLabel" x="48" y="6860">фигуры, события, ресурсы и статусы</text>
+<path class="edge" d="M254,6602 L254,6868 L254,6868 L254,6630"/>
+<text class="edgeLabel" x="48" y="6882">другой разрешённый payload</text>
+<rect x="24" y="7200" width="912" height="1052" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="7234">Обрыв соединения и серверные часы</text>
+<text class="meta" x="48" y="7254">flowchart · structural preview · static evidence</text>
+<rect class="node" x="64" y="7278" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="7307">WSS разорван</text>
+<rect class="node" x="516" y="7278" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="7307">Игрок ещё в очереди</text>
+<rect class="node" x="64" y="7354" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="7383">Game ещё не создан</text>
+<rect class="node" x="516" y="7354" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="7383">Game уже существует</text>
+<rect class="node" x="64" y="7430" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="7459">Убрать из живой очереди поиска</text>
+<rect class="node" x="516" y="7430" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="7459">Приостановить драфт для обоих — grace 45 секунд</text>
+<rect class="node" x="64" y="7506" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="7535">Часы Game продолжаются — disconnect не задаёт исход</text>
+<rect class="node" x="516" y="7506" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="7535">Новый ticket, Authenticate и ResumeMatch</text>
+<rect class="node" x="64" y="7582" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="7611">Истёк grace — отменить драфт</text>
+<rect class="node" x="516" y="7582" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="7611">Та же комната — DraftSnapshot либо Snapshot</text>
+<path class="edge" d="M254,7326 L254,7666 L706,7666 L706,7278"/>
+<text class="edgeLabel" x="48" y="7680">до MatchFound</text>
+<path class="edge" d="M706,7326 L706,7688 L254,7688 L254,7430"/>
+<text class="edgeLabel" x="48" y="7702">detach</text>
+<path class="edge" d="M254,7326 L254,7710 L254,7710 L254,7354"/>
+<text class="edgeLabel" x="48" y="7724">драфт или подготовка</text>
+<path class="edge" d="M254,7402 L254,7732 L706,7732 L706,7430"/>
+<text class="edgeLabel" x="48" y="7746">detach</text>
+<path class="edge" d="M254,7326 L254,7754 L706,7754 L706,7354"/>
+<text class="edgeLabel" x="48" y="7768">после MatchStarted</text>
+<path class="edge" d="M706,7402 L706,7776 L254,7776 L254,7506"/>
+<text class="edgeLabel" x="48" y="7790">tick</text>
+<path class="edge" d="M706,7478 L706,7798 L706,7798 L706,7506"/>
+<text class="edgeLabel" x="48" y="7812">возврат вовремя</text>
+<path class="edge" d="M706,7478 L706,7820 L254,7820 L254,7582"/>
+<text class="edgeLabel" x="48" y="7834">возврата нет</text>
+<path class="edge" d="M254,7554 L254,7842 L706,7842 L706,7506"/>
+<text class="edgeLabel" x="48" y="7856">можно вернуться к текущей партии</text>
+<path class="edge" d="M706,7554 L706,7864 L706,7864 L706,7582"/>
+<text class="edgeLabel" x="48" y="7878">проверить участие</text>
+<rect x="24" y="8272" width="912" height="976" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="8306">Сохранение и восстановление Runtime</text>
+<text class="meta" x="48" y="8326">flowchart · structural preview · static evidence</text>
+<rect class="node" x="64" y="8350" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="8379">Runtime — все Room, receipts и bindings</text>
+<rect class="node" x="516" y="8350" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="8379">Отдельные drafts — transcript BAN и PICK</text>
+<rect class="node" x="64" y="8426" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="8455">rooms/runtime.json — полная base</text>
+<rect class="node" x="516" y="8426" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="8455">rooms/runtime.wal — structural patches и hash chain</text>
+<rect class="node" x="64" y="8502" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="8531">Startup — получить файловый ownership lock</text>
+<rect class="node" x="516" y="8502" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="8531">Загрузить base и применить WAL patches</text>
+<rect class="node" x="64" y="8578" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="8607">Проверить комнаты, Game, replay и bindings</text>
+<rect class="node" x="516" y="8578" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="8607">Восстановить объекты и переякорить часы</text>
+<rect class="node" x="64" y="8654" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="8683">Запустить ticker и delivery</text>
+<path class="edge" d="M254,8398 L254,8738 L254,8738 L254,8426"/>
+<text class="edgeLabel" x="48" y="8752">первый durable checkpoint</text>
+<path class="edge" d="M254,8398 L254,8760 L706,8760 L706,8426"/>
+<text class="edgeLabel" x="48" y="8774">последующие commits с fsync</text>
+<path class="edge" d="M254,8398 L254,8782 L706,8782 L706,8350"/>
+<text class="edgeLabel" x="48" y="8796">драфт сохраняется до принятия candidate</text>
+<path class="edge" d="M254,8550 L254,8804 L706,8804 L706,8502"/>
+<text class="edgeLabel" x="48" y="8818">один владелец каталога</text>
+<path class="edge" d="M254,8474 L254,8826 L706,8826 L706,8502"/>
+<text class="edgeLabel" x="48" y="8840">начальное состояние</text>
+<path class="edge" d="M706,8474 L706,8848 L706,8848 L706,8502"/>
+<text class="edgeLabel" x="48" y="8862">подтверждённые изменения</text>
+<path class="edge" d="M706,8550 L706,8870 L254,8870 L254,8578"/>
+<text class="edgeLabel" x="48" y="8884">полное состояние</text>
+<path class="edge" d="M706,8398 L706,8892 L254,8892 L254,8578"/>
+<text class="edgeLabel" x="48" y="8906">сверить архив с checkpoint</text>
+<path class="edge" d="M254,8626 L254,8914 L706,8914 L706,8578"/>
+<text class="edgeLabel" x="48" y="8928">только если данные совместимы</text>
+<path class="edge" d="M706,8626 L706,8936 L254,8936 L254,8654"/>
+<text class="edgeLabel" x="48" y="8950">после успешного восстановления</text>
+<rect x="24" y="9268" width="912" height="1128" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="9302">Завершение матча и независимая доставка результата</text>
+<text class="meta" x="48" y="9322">flowchart · structural preview · static evidence</text>
+<rect class="node" x="64" y="9346" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="9375">Game завершён — Runtime создаёт FinalMatchResult</text>
+<rect class="node" x="516" y="9346" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="9375">Durable room checkpoint с final_result</text>
+<rect class="node" x="64" y="9422" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="9451">Durable result JSON — доступен worker</text>
+<rect class="node" x="516" y="9422" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="9451">Runtime — locally_saved и общий checkpoint</text>
+<rect class="node" x="64" y="9498" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="9527">Финальный Snapshot — LOCAL_ONLY либо BACKEND_CONFIRMED</text>
+<rect class="node" x="516" y="9498" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="9527">Worker — durable SENDING и attempts плюс один</text>
+<rect class="node" x="64" y="9574" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="9603">gRPC SubmitResult с тем же match_id</text>
+<rect class="node" x="516" y="9574" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="9603">Backend — транзакция PostgreSQL либо совпавший дубликат</text>
+<rect class="node" x="64" y="9650" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="9679">ACK — match_id и STORED либо ALREADY_STORED</text>
+<rect class="node" x="516" y="9650" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="9679">Worker — durable CONFIRMED</text>
+<rect class="node" x="64" y="9726" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="9755">Runtime callback — StorageStatus клиентам</text>
+<path class="edge" d="M254,9394 L254,9810 L706,9810 L706,9346"/>
+<text class="edgeLabel" x="48" y="9824">сохранить терминальное состояние</text>
+<path class="edge" d="M706,9394 L706,9832 L254,9832 L254,9422"/>
+<text class="edgeLabel" x="48" y="9846">записать неизменяемые факты</text>
+<path class="edge" d="M254,9470 L254,9854 L706,9854 L706,9422"/>
+<text class="edgeLabel" x="48" y="9868">ветвь runtime</text>
+<path class="edge" d="M706,9470 L706,9876 L254,9876 L254,9498"/>
+<text class="edgeLabel" x="48" y="9890">после durable commit</text>
+<path class="edge" d="M254,9470 L254,9898 L706,9898 L706,9498"/>
+<text class="edgeLabel" x="48" y="9912">независимая ветвь доставки</text>
+<path class="edge" d="M706,9546 L706,9920 L254,9920 L254,9574"/>
+<text class="edgeLabel" x="48" y="9934">TLS и service token</text>
+<path class="edge" d="M254,9622 L254,9942 L706,9942 L706,9574"/>
+<text class="edgeLabel" x="48" y="9956">матч, драфт и статистика</text>
+<path class="edge" d="M706,9622 L706,9964 L254,9964 L254,9650"/>
+<text class="edgeLabel" x="48" y="9978">успех после commit</text>
+<path class="edge" d="M254,9698 L254,9986 L706,9986 L706,9650"/>
+<text class="edgeLabel" x="48" y="10000">проверить ACK и сохранить</text>
+<path class="edge" d="M706,9698 L706,10008 L254,10008 L254,9726"/>
+<text class="edgeLabel" x="48" y="10022">callback после local confirm</text>
+<rect x="24" y="10416" width="912" height="486" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="10450">Независимый жизненный цикл доставки результата</text>
+<text class="meta" x="48" y="10470">state · structural preview · static evidence</text>
+<rect class="node" x="64" y="10494" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="10523">PENDING — ожидает отправки</text>
+<rect class="node" x="516" y="10494" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="10523">SENDING — попытка отмечена на диске</text>
+<rect class="node" x="64" y="10570" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="10599">CONFIRMED — подходящий ACK сохранён на диске</text>
+<rect class="node" x="516" y="10570" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="10599">BLOCKED — требуется разбор причины</text>
+<path class="edge" d="M254,10542 L254,10654 L706,10654 L706,10494"/>
+<text class="edgeLabel" x="48" y="10668">подошло время попытки</text>
+<path class="edge" d="M706,10542 L706,10676 L254,10676 L254,10570"/>
+<text class="edgeLabel" x="48" y="10690">match_id и STORED либо ALREADY_STORED и durable confirm</text>
+<path class="edge" d="M706,10542 L706,10698 L254,10698 L254,10494"/>
+<text class="edgeLabel" x="48" y="10712">временная ошибка и backoff</text>
+<path class="edge" d="M706,10542 L706,10720 L254,10720 L254,10494"/>
+<text class="edgeLabel" x="48" y="10734">перезапуск до durable confirm</text>
+<path class="edge" d="M706,10542 L706,10742 L706,10742 L706,10570"/>
+<text class="edgeLabel" x="48" y="10756">конфликт, плохие данные или постоянный отказ</text>
+<rect x="24" y="10922" width="912" height="660" rx="18" fill="#10182b" stroke="#253556"/>
+<text class="title" x="48" y="10956">Песочница в том же игровом процессе</text>
+<text class="meta" x="48" y="10976">flowchart · structural preview · static evidence</text>
+<rect class="node" x="64" y="11000" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="11029">Клиент — отдельный SANDBOX ticket</text>
+<rect class="node" x="516" y="11000" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="11029">WSS /ws/sandbox</text>
+<rect class="node" x="64" y="11076" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="11105">SandboxRuntime — отдельные dict и lock</text>
+<rect class="node" x="516" y="11076" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="11105">SandboxRoom — один principal управляет сторонами</text>
+<rect class="node" x="64" y="11152" width="380" height="48" rx="10"/>
+<text class="label" x="80" y="11181">SandboxEditor и Game с SandboxPolicy</text>
+<rect class="node" x="516" y="11152" width="380" height="48" rx="10"/>
+<text class="label" x="532" y="11181">Персональный Snapshot — часы остановлены</text>
+<path class="edge" d="M254,11048 L254,11236 L706,11236 L706,11000"/>
+<text class="edgeLabel" x="48" y="11250">Authenticate</text>
+<path class="edge" d="M706,11048 L706,11258 L254,11258 L254,11076"/>
+<text class="edgeLabel" x="48" y="11272">SandboxJoin и команды</text>
+<path class="edge" d="M254,11124 L254,11280 L706,11280 L706,11076"/>
+<text class="edgeLabel" x="48" y="11294">создание и версия</text>
+<path class="edge" d="M706,11124 L706,11302 L254,11302 L254,11152"/>
+<text class="edgeLabel" x="48" y="11316">редактирование и действия</text>
+<path class="edge" d="M254,11200 L254,11324 L706,11324 L706,11152"/>
+<text class="edgeLabel" x="48" y="11338">проекция</text>
+<path class="edge" d="M706,11200 L706,11346 L254,11346 L254,11000"/>
+<text class="edgeLabel" x="48" y="11360">WSS</text>
+</svg>

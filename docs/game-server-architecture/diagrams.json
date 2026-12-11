@@ -1,0 +1,1207 @@
+{
+  "version": 2,
+  "title": "Архитектура игрового сервера MobaChess",
+  "description": "Фактическое устройство исходников на 11 декабря 2026 года. Несколько схем показывают разные уровни одной системы.",
+  "diagrams": [
+    {
+      "id": "services",
+      "title": "Сервисы и владельцы данных",
+      "kind": "flowchart",
+      "accessibility": "Сервисы и владельцы данных",
+      "data": {
+        "direction": "LR",
+        "nodes": [
+          {
+            "id": "client",
+            "label": "Клиент Java Kotlin LibGDX"
+          },
+          {
+            "id": "proxy",
+            "label": "Caddy — внешний HTTPS и WSS"
+          },
+          {
+            "id": "backend",
+            "label": "Процесс backend — аккаунты и постоянные данные"
+          },
+          {
+            "id": "admission",
+            "label": "Процесс game — допуск и InviteLobby"
+          },
+          {
+            "id": "runtime",
+            "label": "Тот же процесс game — Runtime и комнаты"
+          },
+          {
+            "id": "core",
+            "label": "Тот же процесс game — Python game_core"
+          },
+          {
+            "id": "disk",
+            "label": "Локальный game_data — checkpoint и outbox"
+          },
+          {
+            "id": "delivery",
+            "label": "Тот же процесс game — DeliveryWorker"
+          },
+          {
+            "id": "db",
+            "label": "Внешняя PostgreSQL"
+          },
+          {
+            "id": "monitor",
+            "label": "Процесс monitor — health и статусы outbox"
+          }
+        ],
+        "edges": [
+          {
+            "from": "client",
+            "to": "proxy",
+            "label": "HTTPS и WSS"
+          },
+          {
+            "from": "proxy",
+            "to": "backend",
+            "label": "HTTP API"
+          },
+          {
+            "from": "proxy",
+            "to": "admission",
+            "label": "WS /ws"
+          },
+          {
+            "from": "admission",
+            "to": "runtime",
+            "label": "проверенный игрок и команды"
+          },
+          {
+            "from": "runtime",
+            "to": "core",
+            "label": "синхронные вызовы"
+          },
+          {
+            "from": "runtime",
+            "to": "disk",
+            "label": "durable commit"
+          },
+          {
+            "from": "delivery",
+            "to": "disk",
+            "label": "чтение и статусы outbox"
+          },
+          {
+            "from": "delivery",
+            "to": "backend",
+            "label": "gRPC SubmitResult и TLS"
+          },
+          {
+            "from": "backend",
+            "to": "db",
+            "label": "SQLAlchemy и asyncpg"
+          },
+          {
+            "from": "monitor",
+            "to": "disk",
+            "label": "чтение статусов"
+          },
+          {
+            "from": "monitor",
+            "to": "runtime",
+            "label": "HTTP health"
+          },
+          {
+            "from": "monitor",
+            "to": "backend",
+            "label": "HTTP health"
+          }
+        ]
+      }
+    },
+    {
+      "id": "admission",
+      "title": "От аккаунта к поиску и комнате",
+      "kind": "sequence",
+      "accessibility": "От аккаунта к поиску и комнате",
+      "data": {
+        "participants": [
+          {
+            "id": "c",
+            "label": "Клиент"
+          },
+          {
+            "id": "b",
+            "label": "Backend HTTP"
+          },
+          {
+            "id": "a",
+            "label": "Game admission"
+          },
+          {
+            "id": "l",
+            "label": "InviteLobby"
+          },
+          {
+            "id": "r",
+            "label": "Runtime"
+          },
+          {
+            "id": "s",
+            "label": "Room store"
+          }
+        ],
+        "messages": [
+          {
+            "from": "c",
+            "to": "b",
+            "text": "POST /v1/game-access/ticket с access token",
+            "kind": "sync"
+          },
+          {
+            "from": "b",
+            "to": "c",
+            "text": "Ed25519 ticket, server_url, expires_at",
+            "kind": "reply"
+          },
+          {
+            "from": "c",
+            "to": "a",
+            "text": "WSS /ws и Authenticate с ticket",
+            "kind": "sync"
+          },
+          {
+            "from": "a",
+            "to": "a",
+            "text": "Проверить подпись, audience, mode и срок",
+            "kind": "sync"
+          },
+          {
+            "from": "a",
+            "to": "l",
+            "text": "Проверенный principal",
+            "kind": "sync"
+          },
+          {
+            "from": "l",
+            "to": "r",
+            "text": "attach — заменить прежний socket",
+            "kind": "sync"
+          },
+          {
+            "from": "r",
+            "to": "c",
+            "text": "Authenticated и active_match_id",
+            "kind": "reply"
+          },
+          {
+            "from": "c",
+            "to": "l",
+            "text": "QueueJoin",
+            "kind": "sync"
+          },
+          {
+            "from": "l",
+            "to": "r",
+            "text": "Выбрать public либо invite queue",
+            "kind": "sync"
+          },
+          {
+            "from": "r",
+            "to": "r",
+            "text": "При наличии пары создать Room и match_id",
+            "kind": "sync"
+          },
+          {
+            "from": "r",
+            "to": "s",
+            "text": "Сохранить комнаты, bindings и receipts",
+            "kind": "sync"
+          },
+          {
+            "from": "s",
+            "to": "r",
+            "text": "Durable commit",
+            "kind": "reply"
+          },
+          {
+            "from": "r",
+            "to": "c",
+            "text": "CommandResult, MatchFound, DraftSnapshot",
+            "kind": "async"
+          }
+        ]
+      }
+    },
+    {
+      "id": "execution",
+      "title": "Исполнение внутри одного игрового процесса",
+      "kind": "flowchart",
+      "accessibility": "Исполнение внутри одного игрового процесса",
+      "data": {
+        "direction": "LR",
+        "nodes": [
+          {
+            "id": "ws",
+            "label": "На соединение — reader task"
+          },
+          {
+            "id": "gate",
+            "label": "InviteLobby.gate — attach detach и поиск"
+          },
+          {
+            "id": "tick",
+            "label": "Одна task game-ticker — все обычные комнаты"
+          },
+          {
+            "id": "lock",
+            "label": "Один Runtime.lock — все обычные комнаты"
+          },
+          {
+            "id": "rooms",
+            "label": "Room A, Room B, Room C — объекты в памяти"
+          },
+          {
+            "id": "cpu",
+            "label": "Game, projections, encoding — event loop"
+          },
+          {
+            "id": "io",
+            "label": "Файловый I/O — asyncio.to_thread"
+          },
+          {
+            "id": "out",
+            "label": "Ограниченная outgoing queue каждого соединения"
+          },
+          {
+            "id": "writer",
+            "label": "На соединение — writer task"
+          },
+          {
+            "id": "guard",
+            "label": "На соединение — overflow_guard task"
+          },
+          {
+            "id": "worker",
+            "label": "Одна task result-delivery — вне Runtime.lock"
+          },
+          {
+            "id": "grpc",
+            "label": "grpc.aio — ожидание backend"
+          }
+        ],
+        "edges": [
+          {
+            "from": "ws",
+            "to": "gate",
+            "label": "attach detach QueueJoin QueueLeave"
+          },
+          {
+            "from": "gate",
+            "to": "lock",
+            "label": "вызов native runtime"
+          },
+          {
+            "from": "ws",
+            "to": "lock",
+            "label": "остальные команды"
+          },
+          {
+            "from": "tick",
+            "to": "lock",
+            "label": "tick"
+          },
+          {
+            "from": "lock",
+            "to": "rooms",
+            "label": "последовательное изменение"
+          },
+          {
+            "from": "rooms",
+            "to": "cpu",
+            "label": "синхронный расчёт"
+          },
+          {
+            "from": "lock",
+            "to": "io",
+            "label": "await записи под общим lock"
+          },
+          {
+            "from": "lock",
+            "to": "out",
+            "label": "после durable commit"
+          },
+          {
+            "from": "out",
+            "to": "writer",
+            "label": "send_json вне lock"
+          },
+          {
+            "from": "out",
+            "to": "guard",
+            "label": "при переполнении закрыть socket"
+          },
+          {
+            "from": "worker",
+            "to": "grpc",
+            "label": "отправить результат"
+          },
+          {
+            "from": "worker",
+            "to": "lock",
+            "label": "callback статуса доставки"
+          }
+        ]
+      }
+    },
+    {
+      "id": "room_lifecycle",
+      "title": "Жизненный цикл обычной комнаты",
+      "kind": "state",
+      "accessibility": "Жизненный цикл обычной комнаты",
+      "data": {
+        "states": [
+          {
+            "id": "selection",
+            "label": "Драфт SELECTION"
+          },
+          {
+            "id": "preparation",
+            "label": "Драфт PREPARATION"
+          },
+          {
+            "id": "complete",
+            "label": "Драфт COMPLETE"
+          },
+          {
+            "id": "active",
+            "label": "Game — активная партия"
+          },
+          {
+            "id": "finished",
+            "label": "Game — терминальный исход"
+          },
+          {
+            "id": "cancelled",
+            "label": "Драфт отменён"
+          },
+          {
+            "id": "penalty",
+            "label": "Повторный выход — результат поражения"
+          }
+        ],
+        "transitions": [
+          {
+            "from": "selection",
+            "to": "preparation",
+            "label": "завершены баны и пики"
+          },
+          {
+            "from": "preparation",
+            "to": "complete",
+            "label": "истёк общий таймер подготовки"
+          },
+          {
+            "from": "complete",
+            "to": "active",
+            "label": "оба участника присутствуют"
+          },
+          {
+            "from": "active",
+            "to": "finished",
+            "label": "игровой исход, сдача или время"
+          },
+          {
+            "from": "selection",
+            "to": "cancelled",
+            "label": "первый выход или reconnect timeout"
+          },
+          {
+            "from": "preparation",
+            "to": "cancelled",
+            "label": "первый выход или reconnect timeout"
+          },
+          {
+            "from": "complete",
+            "to": "cancelled",
+            "label": "Game ещё не создан — выход или timeout"
+          },
+          {
+            "from": "selection",
+            "to": "penalty",
+            "label": "повторный добровольный выход"
+          },
+          {
+            "from": "preparation",
+            "to": "penalty",
+            "label": "повторный добровольный выход"
+          },
+          {
+            "from": "complete",
+            "to": "penalty",
+            "label": "Game ещё не создан — повторный выход"
+          }
+        ],
+        "initial": "selection"
+      }
+    },
+    {
+      "id": "command",
+      "title": "Успешная игровая команда от WSS до ответа",
+      "kind": "sequence",
+      "accessibility": "Успешная игровая команда от WSS до ответа",
+      "data": {
+        "participants": [
+          {
+            "id": "c",
+            "label": "Клиент"
+          },
+          {
+            "id": "gw",
+            "label": "WS reader"
+          },
+          {
+            "id": "rt",
+            "label": "Runtime"
+          },
+          {
+            "id": "g",
+            "label": "ReplayRecorder и Game"
+          },
+          {
+            "id": "ae",
+            "label": "ActionEngine"
+          },
+          {
+            "id": "st",
+            "label": "Room store"
+          },
+          {
+            "id": "wr",
+            "label": "WS writer"
+          }
+        ],
+        "messages": [
+          {
+            "from": "c",
+            "to": "gw",
+            "text": "MovePiece с request_id и expected_version",
+            "kind": "sync"
+          },
+          {
+            "from": "gw",
+            "to": "gw",
+            "text": "Envelope, UUID, размер, rate limit",
+            "kind": "sync"
+          },
+          {
+            "from": "gw",
+            "to": "rt",
+            "text": "handle — захватить общий lock и включить staging",
+            "kind": "sync"
+          },
+          {
+            "from": "rt",
+            "to": "rt",
+            "text": "Текущее соединение, участие, dedup",
+            "kind": "sync"
+          },
+          {
+            "from": "rt",
+            "to": "g",
+            "text": "TICK и проверка актуальной версии",
+            "kind": "sync"
+          },
+          {
+            "from": "rt",
+            "to": "g",
+            "text": "Записать и выполнить ReplayCommand MOVE",
+            "kind": "sync"
+          },
+          {
+            "from": "g",
+            "to": "ae",
+            "text": "Подготовить действие из Context",
+            "kind": "sync"
+          },
+          {
+            "from": "ae",
+            "to": "g",
+            "text": "Prepared — изменения и события",
+            "kind": "reply"
+          },
+          {
+            "from": "g",
+            "to": "g",
+            "text": "Проверить продолжение, опубликовать состояние",
+            "kind": "sync"
+          },
+          {
+            "from": "g",
+            "to": "rt",
+            "text": "ActionResult и новая версия",
+            "kind": "reply"
+          },
+          {
+            "from": "rt",
+            "to": "rt",
+            "text": "Сохранить receipt и построить две проекции",
+            "kind": "sync"
+          },
+          {
+            "from": "rt",
+            "to": "st",
+            "text": "Сохранить общий checkpoint через to_thread",
+            "kind": "sync"
+          },
+          {
+            "from": "st",
+            "to": "rt",
+            "text": "WAL fsync завершён",
+            "kind": "reply"
+          },
+          {
+            "from": "rt",
+            "to": "wr",
+            "text": "Перенести staged сообщения в outgoing",
+            "kind": "async"
+          },
+          {
+            "from": "wr",
+            "to": "c",
+            "text": "CommandResult и персональный Snapshot",
+            "kind": "async"
+          }
+        ]
+      }
+    },
+    {
+      "id": "core_layers",
+      "title": "Ядро и границы игровой логики",
+      "kind": "flowchart",
+      "accessibility": "Ядро и границы игровой логики",
+      "data": {
+        "direction": "LR",
+        "nodes": [
+          {
+            "id": "runtime",
+            "label": "Серверный Runtime — порядок и хранение"
+          },
+          {
+            "id": "replay",
+            "label": "ReplayRecorder — команда и точные clock reads"
+          },
+          {
+            "id": "game",
+            "label": "Game — часы, ход, бюджет и публикация"
+          },
+          {
+            "id": "engine",
+            "label": "ActionEngine — подготовка действия"
+          },
+          {
+            "id": "rules",
+            "label": "rules.chess — геометрия и короли"
+          },
+          {
+            "id": "registry",
+            "label": "HeroRegistry и HeroDefinition — поведение и hooks"
+          },
+          {
+            "id": "hero",
+            "label": "Hero strategy — preview и HeroEffect"
+          },
+          {
+            "id": "state",
+            "label": "Context, Piece, MechanicStates — данные партии"
+          },
+          {
+            "id": "systems",
+            "label": "turn, items, economy, creation, history и реакции"
+          },
+          {
+            "id": "prepared",
+            "label": "Prepared — полный кандидат и события"
+          },
+          {
+            "id": "snapshot",
+            "label": "GameSnapshot — согласованное состояние"
+          }
+        ],
+        "edges": [
+          {
+            "from": "runtime",
+            "to": "replay",
+            "label": "доменная команда"
+          },
+          {
+            "from": "replay",
+            "to": "game",
+            "label": "dispatch"
+          },
+          {
+            "from": "game",
+            "to": "engine",
+            "label": "move или ability"
+          },
+          {
+            "from": "engine",
+            "to": "rules",
+            "label": "шахматные проверки"
+          },
+          {
+            "from": "engine",
+            "to": "registry",
+            "label": "герои и реакции"
+          },
+          {
+            "from": "registry",
+            "to": "hero",
+            "label": "preview"
+          },
+          {
+            "from": "hero",
+            "to": "state",
+            "label": "читает"
+          },
+          {
+            "from": "engine",
+            "to": "systems",
+            "label": "общие механики"
+          },
+          {
+            "from": "engine",
+            "to": "prepared",
+            "label": "возвращает"
+          },
+          {
+            "from": "prepared",
+            "to": "game",
+            "label": "Game принимает допустимый результат"
+          },
+          {
+            "from": "game",
+            "to": "snapshot",
+            "label": "snapshot"
+          }
+        ]
+      }
+    },
+    {
+      "id": "recipient_views",
+      "title": "Как скрытые данные превращаются в два разных Snapshot",
+      "kind": "flowchart",
+      "accessibility": "Как скрытые данные превращаются в два разных Snapshot",
+      "data": {
+        "direction": "LR",
+        "nodes": [
+          {
+            "id": "s",
+            "label": "Один полный GameSnapshot"
+          },
+          {
+            "id": "w",
+            "label": "ViewerContext WHITE из проверенного участника"
+          },
+          {
+            "id": "b",
+            "label": "ViewerContext BLACK из проверенного участника"
+          },
+          {
+            "id": "wh",
+            "label": "История наблюдений и ID для WHITE"
+          },
+          {
+            "id": "bh",
+            "label": "История наблюдений и ID для BLACK"
+          },
+          {
+            "id": "vw",
+            "label": "PlayerViewBuilder — проекция WHITE"
+          },
+          {
+            "id": "vb",
+            "label": "PlayerViewBuilder — проекция BLACK"
+          },
+          {
+            "id": "cw",
+            "label": "Snapshot игроку WHITE"
+          },
+          {
+            "id": "cb",
+            "label": "Snapshot игроку BLACK"
+          }
+        ],
+        "edges": [
+          {
+            "from": "s",
+            "to": "vw",
+            "label": "общая версия состояния"
+          },
+          {
+            "from": "s",
+            "to": "vb",
+            "label": "общая версия состояния"
+          },
+          {
+            "from": "w",
+            "to": "vw",
+            "label": "сторона получателя"
+          },
+          {
+            "from": "b",
+            "to": "vb",
+            "label": "сторона получателя"
+          },
+          {
+            "from": "wh",
+            "to": "vw",
+            "label": "только разрешённая история"
+          },
+          {
+            "from": "bh",
+            "to": "vb",
+            "label": "только разрешённая история"
+          },
+          {
+            "from": "vw",
+            "to": "cw",
+            "label": "фигуры, события, ресурсы и статусы"
+          },
+          {
+            "from": "vb",
+            "to": "cb",
+            "label": "другой разрешённый payload"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reconnect",
+      "title": "Обрыв соединения и серверные часы",
+      "kind": "flowchart",
+      "accessibility": "Обрыв соединения и серверные часы",
+      "data": {
+        "direction": "LR",
+        "nodes": [
+          {
+            "id": "lost",
+            "label": "WSS разорван"
+          },
+          {
+            "id": "queue",
+            "label": "Игрок ещё в очереди"
+          },
+          {
+            "id": "draft",
+            "label": "Game ещё не создан"
+          },
+          {
+            "id": "game",
+            "label": "Game уже существует"
+          },
+          {
+            "id": "remove",
+            "label": "Убрать из живой очереди поиска"
+          },
+          {
+            "id": "pause",
+            "label": "Приостановить драфт для обоих — grace 45 секунд"
+          },
+          {
+            "id": "continue",
+            "label": "Часы Game продолжаются — disconnect не задаёт исход"
+          },
+          {
+            "id": "return",
+            "label": "Новый ticket, Authenticate и ResumeMatch"
+          },
+          {
+            "id": "cancel",
+            "label": "Истёк grace — отменить драфт"
+          },
+          {
+            "id": "view",
+            "label": "Та же комната — DraftSnapshot либо Snapshot"
+          }
+        ],
+        "edges": [
+          {
+            "from": "lost",
+            "to": "queue",
+            "label": "до MatchFound"
+          },
+          {
+            "from": "queue",
+            "to": "remove",
+            "label": "detach"
+          },
+          {
+            "from": "lost",
+            "to": "draft",
+            "label": "драфт или подготовка"
+          },
+          {
+            "from": "draft",
+            "to": "pause",
+            "label": "detach"
+          },
+          {
+            "from": "lost",
+            "to": "game",
+            "label": "после MatchStarted"
+          },
+          {
+            "from": "game",
+            "to": "continue",
+            "label": "tick"
+          },
+          {
+            "from": "pause",
+            "to": "return",
+            "label": "возврат вовремя"
+          },
+          {
+            "from": "pause",
+            "to": "cancel",
+            "label": "возврата нет"
+          },
+          {
+            "from": "continue",
+            "to": "return",
+            "label": "можно вернуться к текущей партии"
+          },
+          {
+            "from": "return",
+            "to": "view",
+            "label": "проверить участие"
+          }
+        ]
+      }
+    },
+    {
+      "id": "recovery",
+      "title": "Сохранение и восстановление Runtime",
+      "kind": "flowchart",
+      "accessibility": "Сохранение и восстановление Runtime",
+      "data": {
+        "direction": "LR",
+        "nodes": [
+          {
+            "id": "live",
+            "label": "Runtime — все Room, receipts и bindings"
+          },
+          {
+            "id": "draft",
+            "label": "Отдельные drafts — transcript BAN и PICK"
+          },
+          {
+            "id": "base",
+            "label": "rooms/runtime.json — полная base"
+          },
+          {
+            "id": "wal",
+            "label": "rooms/runtime.wal — structural patches и hash chain"
+          },
+          {
+            "id": "boot",
+            "label": "Startup — получить файловый ownership lock"
+          },
+          {
+            "id": "load",
+            "label": "Загрузить base и применить WAL patches"
+          },
+          {
+            "id": "validate",
+            "label": "Проверить комнаты, Game, replay и bindings"
+          },
+          {
+            "id": "restore",
+            "label": "Восстановить объекты и переякорить часы"
+          },
+          {
+            "id": "tasks",
+            "label": "Запустить ticker и delivery"
+          }
+        ],
+        "edges": [
+          {
+            "from": "live",
+            "to": "base",
+            "label": "первый durable checkpoint"
+          },
+          {
+            "from": "live",
+            "to": "wal",
+            "label": "последующие commits с fsync"
+          },
+          {
+            "from": "live",
+            "to": "draft",
+            "label": "драфт сохраняется до принятия candidate"
+          },
+          {
+            "from": "boot",
+            "to": "load",
+            "label": "один владелец каталога"
+          },
+          {
+            "from": "base",
+            "to": "load",
+            "label": "начальное состояние"
+          },
+          {
+            "from": "wal",
+            "to": "load",
+            "label": "подтверждённые изменения"
+          },
+          {
+            "from": "load",
+            "to": "validate",
+            "label": "полное состояние"
+          },
+          {
+            "from": "draft",
+            "to": "validate",
+            "label": "сверить архив с checkpoint"
+          },
+          {
+            "from": "validate",
+            "to": "restore",
+            "label": "только если данные совместимы"
+          },
+          {
+            "from": "restore",
+            "to": "tasks",
+            "label": "после успешного восстановления"
+          }
+        ]
+      }
+    },
+    {
+      "id": "result",
+      "title": "Завершение матча и независимая доставка результата",
+      "kind": "flowchart",
+      "accessibility": "Завершение матча и независимая доставка результата",
+      "data": {
+        "direction": "LR",
+        "nodes": [
+          {
+            "id": "rt",
+            "label": "Game завершён — Runtime создаёт FinalMatchResult"
+          },
+          {
+            "id": "rs",
+            "label": "Durable room checkpoint с final_result"
+          },
+          {
+            "id": "o",
+            "label": "Durable result JSON — доступен worker"
+          },
+          {
+            "id": "cp",
+            "label": "Runtime — locally_saved и общий checkpoint"
+          },
+          {
+            "id": "c",
+            "label": "Финальный Snapshot — LOCAL_ONLY либо BACKEND_CONFIRMED"
+          },
+          {
+            "id": "w",
+            "label": "Worker — durable SENDING и attempts плюс один"
+          },
+          {
+            "id": "b",
+            "label": "gRPC SubmitResult с тем же match_id"
+          },
+          {
+            "id": "db",
+            "label": "Backend — транзакция PostgreSQL либо совпавший дубликат"
+          },
+          {
+            "id": "ack",
+            "label": "ACK — match_id и STORED либо ALREADY_STORED"
+          },
+          {
+            "id": "confirm",
+            "label": "Worker — durable CONFIRMED"
+          },
+          {
+            "id": "status",
+            "label": "Runtime callback — StorageStatus клиентам"
+          }
+        ],
+        "edges": [
+          {
+            "from": "rt",
+            "to": "rs",
+            "label": "сохранить терминальное состояние"
+          },
+          {
+            "from": "rs",
+            "to": "o",
+            "label": "записать неизменяемые факты"
+          },
+          {
+            "from": "o",
+            "to": "cp",
+            "label": "ветвь runtime"
+          },
+          {
+            "from": "cp",
+            "to": "c",
+            "label": "после durable commit"
+          },
+          {
+            "from": "o",
+            "to": "w",
+            "label": "независимая ветвь доставки"
+          },
+          {
+            "from": "w",
+            "to": "b",
+            "label": "TLS и service token"
+          },
+          {
+            "from": "b",
+            "to": "db",
+            "label": "матч, драфт и статистика"
+          },
+          {
+            "from": "db",
+            "to": "ack",
+            "label": "успех после commit"
+          },
+          {
+            "from": "ack",
+            "to": "confirm",
+            "label": "проверить ACK и сохранить"
+          },
+          {
+            "from": "confirm",
+            "to": "status",
+            "label": "callback после local confirm"
+          }
+        ]
+      }
+    },
+    {
+      "id": "outbox",
+      "title": "Независимый жизненный цикл доставки результата",
+      "kind": "state",
+      "accessibility": "Независимый жизненный цикл доставки результата",
+      "data": {
+        "states": [
+          {
+            "id": "pending",
+            "label": "PENDING — ожидает отправки"
+          },
+          {
+            "id": "sending",
+            "label": "SENDING — попытка отмечена на диске"
+          },
+          {
+            "id": "confirmed",
+            "label": "CONFIRMED — подходящий ACK сохранён на диске"
+          },
+          {
+            "id": "blocked",
+            "label": "BLOCKED — требуется разбор причины"
+          }
+        ],
+        "transitions": [
+          {
+            "from": "pending",
+            "to": "sending",
+            "label": "подошло время попытки"
+          },
+          {
+            "from": "sending",
+            "to": "confirmed",
+            "label": "match_id и STORED либо ALREADY_STORED и durable confirm"
+          },
+          {
+            "from": "sending",
+            "to": "pending",
+            "label": "временная ошибка и backoff"
+          },
+          {
+            "from": "sending",
+            "to": "pending",
+            "label": "перезапуск до durable confirm"
+          },
+          {
+            "from": "sending",
+            "to": "blocked",
+            "label": "конфликт, плохие данные или постоянный отказ"
+          }
+        ],
+        "initial": "pending"
+      }
+    },
+    {
+      "id": "sandbox",
+      "title": "Песочница в том же игровом процессе",
+      "kind": "flowchart",
+      "accessibility": "Песочница в том же игровом процессе",
+      "data": {
+        "direction": "LR",
+        "nodes": [
+          {
+            "id": "c",
+            "label": "Клиент — отдельный SANDBOX ticket"
+          },
+          {
+            "id": "ws",
+            "label": "WSS /ws/sandbox"
+          },
+          {
+            "id": "rt",
+            "label": "SandboxRuntime — отдельные dict и lock"
+          },
+          {
+            "id": "room",
+            "label": "SandboxRoom — один principal управляет сторонами"
+          },
+          {
+            "id": "editor",
+            "label": "SandboxEditor и Game с SandboxPolicy"
+          },
+          {
+            "id": "view",
+            "label": "Персональный Snapshot — часы остановлены"
+          }
+        ],
+        "edges": [
+          {
+            "from": "c",
+            "to": "ws",
+            "label": "Authenticate"
+          },
+          {
+            "from": "ws",
+            "to": "rt",
+            "label": "SandboxJoin и команды"
+          },
+          {
+            "from": "rt",
+            "to": "room",
+            "label": "создание и версия"
+          },
+          {
+            "from": "room",
+            "to": "editor",
+            "label": "редактирование и действия"
+          },
+          {
+            "from": "editor",
+            "to": "view",
+            "label": "проекция"
+          },
+          {
+            "from": "view",
+            "to": "c",
+            "label": "WSS"
+          }
+        ]
+      }
+    }
+  ]
+}
