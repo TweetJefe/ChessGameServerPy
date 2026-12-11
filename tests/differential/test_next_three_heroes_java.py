@@ -179,7 +179,11 @@ def test_next_three_heroes_match_executable_java(scenario, observations):
                 if custom
                 else ChronomlinRules()
             ),
-            kikimora(KikimoraRules(1, 1) if custom else KikimoraRules()),
+            kikimora(
+                KikimoraRules(1, 1, adjacent_yarn=False)
+                if custom
+                else KikimoraRules(yarn_cooldown=3, adjacent_yarn=False)
+            ),
         )
     )
     # The frozen Java baseline predates periodic income.

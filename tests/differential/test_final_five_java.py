@@ -49,7 +49,7 @@ def default_registry():
         tuple(
             ginseng_definition(GinsengRules(3, 2, starts_on_cooldown=False))
             if d.id == "GINSENG"
-            else clown_definition(ClowngangerRules(mobile_boxes=False))
+            else clown_definition(ClowngangerRules(mobile_boxes=False, independent_box_moves=False))
             if d.id == "CLOWNGANGER"
             else shiva_definition(ShivaRules(lotus_cooldown=3, dispel=False))
             if d.id == "SHIVA"
@@ -98,6 +98,7 @@ def final_states(snapshot):
     for _, borrowed in spells["borrowed"]:
         borrowed["ability"] = borrowed.pop("ability_id")
     clown = plain(states.get(CLOWN))
+    assert clown.pop("box_moves") == []  # Archived boxes never spent independent moves.
     clown["illusions"] = [[v["id"], v] for v in sorted(clown["illusions"], key=lambda v: v["id"])]
     shiva = plain(states.get(SHIVA))
     shiva["random"] = shiva.pop("random_state")

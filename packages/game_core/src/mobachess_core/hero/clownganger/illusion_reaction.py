@@ -1,6 +1,7 @@
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from mobachess_core.hero.clownganger.mechanic import CLOWN
+from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.context import HeroActionContext
 from mobachess_core.hero.effect import HeroEffect
 from mobachess_core.hero.lifecycle import LifecyclePhase
@@ -63,8 +64,12 @@ def move_interceptor(context: HeroActionContext, actor: Piece, to: Position) -> 
 
 def move_guard(context: HeroActionContext, actor: Piece, to: Position) -> str:
     state = context.mechanics.get(CLOWN)
-    if state.movement_turn == context.turn_number and not state.can_move(
-        actor.id, context.turn_number, True, context.pieces
+    if context.blocks(actor, "BOX_MOVE_USED"):
+        return "MOVE_ALREADY_USED"
+    if (
+        not context.blocks(actor, "INDEPENDENT_MOVE_ONLY")
+        and state.movement_turn == context.turn_number
+        and not state.can_move(actor.id, context.turn_number, True, context.pieces)
     ):
         return "MOVE_ALREADY_USED"
     victim = next((p for p in context.pieces.values() if p.position == to), None)
@@ -73,15 +78,26 @@ def move_guard(context: HeroActionContext, actor: Piece, to: Position) -> str:
     return "SUCCESS"
 
 
-def after_move(context: HeroActionContext, actor: Piece, to: Position) -> HeroEffect:
-    return HeroEffect(
-        mechanics=context.mechanics.with_state(
-            CLOWN, context.mechanics.get(CLOWN).move(actor.id, context.turn_number)
-        )
-    )
+@dataclass(frozen=True)
+class RecordMovement:
+    rules: ClowngangerRules
+
+    def __call__(self, context: HeroActionContext, actor: Piece, to: Position) -> HeroEffect:
+        state = context.mechanics.get(CLOWN)
+        if (
+            actor.boxed_through_turn
+            and self.rules.mobile_boxes
+            and self.rules.independent_box_moves
+        ):
+            state = state.block_box(actor.id, context.turn_number)
+        else:
+            state = state.move(actor.id, context.turn_number)
+        return HeroEffect(mechanics=context.mechanics.with_state(CLOWN, state))
 
 
 def extra_move(context: HeroActionContext, actor: Piece) -> bool:
+    if context.blocks(actor, "INDEPENDENT_MOVE_ONLY"):
+        return not context.blocks(actor, "BOX_MOVE_USED")
     return context.mechanics.get(CLOWN).can_move(
         actor.id, context.turn_number, True, context.pieces
     )
@@ -119,4 +135,8 @@ def lifecycle(context: HeroActionContext, side: Side, phase: LifecyclePhase) -> 
             current = updates.get(piece.id, piece)
             if current.boxed_through_turn and current.boxed_through_turn <= context.turn_number:
                 updates[piece.id] = replace(current, boxed_through_turn=0)
-    return HeroEffect(updates=tuple(updates.values()))
+    mechanics = None
+    state = context.mechanics.get(CLOWN)
+    if ended and state.box_moves:
+        mechanics = context.mechanics.with_state(CLOWN, replace(state, box_moves=()))
+    return HeroEffect(updates=tuple(updates.values()), mechanics=mechanics)

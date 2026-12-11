@@ -146,9 +146,15 @@ def test_three_heroes_match_executable_java(scenario, observations):
             crow(
                 BountyCrowRules(1, 1, 1, steal_halves=4)
                 if custom
-                else BountyCrowRules(steal_halves=4)
+                else BountyCrowRules(bounty_cooldown=3, steal_halves=4)
             ),
-            ares(AresRules(1, 2) if custom else AresRules()),
+            ares(
+                AresRules(
+                    spear_cooldown=1 if custom else 3,
+                    revenge_captures=2 if custom else 1,
+                    stun_on_ground_collision=False,
+                )
+            ),
         )
     )
     # The frozen Java baseline predates periodic income.

@@ -289,7 +289,10 @@ def restore_game(state: GameState, clock: Callable[[], int]) -> "Game":
         pawn = board.get(Position(ep.row + direction, ep.column))
         if (
             ep in board
-            or Position(ep.row - direction, ep.column) in board
+            or (
+                Position(ep.row - direction, ep.column) in board
+                and registry.requires_empty_en_passant_origin(moba=state.mode is GameMode.MOBA)
+            )
             or pawn is None
             or pawn.body is not Body.PAWN
             or pawn.side is not side

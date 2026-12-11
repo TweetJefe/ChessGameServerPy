@@ -1,10 +1,12 @@
 """Серверный розыгрыш шести предметов и пустого исхода, без повторного приза."""
 
 import json
+from dataclasses import replace
 
 import pytest
 from mobachess_core.core.game import Game
 from mobachess_core.hero.ebisu.luck import EBISU_LUCK, OUTCOMES, EbisuLuckState
+from mobachess_core.hero.ebisu.rules import EbisuRules
 from mobachess_core.items.catalog import CATALOG
 from mobachess_core.items.state import ITEMS, EquippedItem, ItemState
 from mobachess_core.mechanic.storage import MechanicStates
@@ -14,13 +16,13 @@ from mobachess_core.state.models import Body, Piece, Position, Side
 W, B = Side.WHITE, Side.BLACK
 
 
-def game(seed=0, items=ItemState(), charge=2):
+def game(seed=0, items=ItemState(), charge=1):
     return Game.from_pieces(
         (
             Piece(1, W, Body.KING, Position(0, 0)),
             Piece(2, B, Body.KING, Position(7, 7)),
             Piece(3, W, Body.ROOK, Position(3, 3), "PUDGE", ultimate_charge=charge),
-            Piece(4, B, Body.PAWN, Position(6, 0)),
+            Piece(4, B, Body.PAWN, Position(6, 3)),
         ),
         mechanics=MechanicStates()
         .with_state(EBISU_LUCK, EbisuLuckState(seed))
@@ -88,7 +90,41 @@ def test_full_inventory_and_invalid_requests_do_not_spend_or_reroll():
     assert not match.cast(W, 3, "EBISU_LUCK", Position(3, 4)).accepted
     assert not match.cast(W, 3, "EBISU_LUCK", destination=Position(3, 4)).accepted
     assert match.export_state() == before
-    assert game(charge=1).cast(W, 3, "EBISU_LUCK").code == "ULTIMATE_NOT_READY"
+
+
+def test_one_capture_charges_luck():
+    match = game(charge=0)
+    before = match.export_state()
+    assert match.ability_availability(W, 3, "EBISU_LUCK").code == "ULTIMATE_NOT_READY"
+    assert match.cast(W, 3, "EBISU_LUCK").code == "ULTIMATE_NOT_READY"
+    assert match.export_state() == before
+    assert match.move(W, 3, Position(6, 3)).accepted
+    assert match.ability_availability(W, 3, "EBISU_LUCK").accepted
+    assert next(p for p in match.snapshot().pieces if p.id == 3).ultimate_charge == 1
+    assert match.cast(W, 3, "EBISU_LUCK").accepted
+    assert next(p for p in match.snapshot().pieces if p.id == 3).ultimate_charge == 0
+
+
+def test_ginseng_root_charges_luck_from_zero():
+    match = game(charge=0, items=ItemState(inventory=(EquippedItem(3, 0, "GINSENGS_ROOT"),)))
+    assert match.use_item(W, 3, 0).accepted
+    assert next(p for p in match.snapshot().pieces if p.id == 3).ultimate_charge == 1
+    assert match.cast(W, 3, "EBISU_LUCK").accepted
+    assert next(p for p in match.snapshot().pieces if p.id == 3).ultimate_charge == 0
+
+
+def test_saved_two_capture_luck_profile_keeps_its_threshold_and_cost():
+    state = game(charge=1).export_state()
+    old_rules = EbisuRules(ultimate_captures=2, luck_ultimate=True)
+    profile = tuple(
+        (hero, old_rules if hero == "PUDGE" else rules) for hero, rules in state.hero_rules
+    )
+    saved = encode_value(replace(state, hero_rules=profile))
+    restored = Game.restore_state(decode_value(saved), clock=lambda: 0)
+    assert restored.cast(W, 3, "EBISU_LUCK").code == "ULTIMATE_NOT_READY"
+    assert restored.move(W, 3, Position(6, 3)).accepted
+    assert restored.cast(W, 3, "EBISU_LUCK").accepted
+    assert next(p for p in restored.snapshot().pieces if p.id == 3).ultimate_charge == 0
 
 
 @pytest.mark.parametrize("winner", (*CATALOG, None))

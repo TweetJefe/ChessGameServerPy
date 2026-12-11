@@ -27,6 +27,7 @@ from mobachess_core.draft.state import (
 )
 from mobachess_core.economy.gold import GOLD, BountyMark, GoldChange, GoldState
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
+from mobachess_core.hero.ares.rules import AresRules
 from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN, MudCell, TerrainState
 from mobachess_core.hero.bolotnik.volley import BOLOTNIK_VOLLEY, BolotnikState
@@ -38,6 +39,7 @@ from mobachess_core.hero.ebisu.rules import EbisuRules
 from mobachess_core.hero.faun.mechanic import FAUN, Cloud, FaunState, Invisibility
 from mobachess_core.hero.faun.rules import FaunRules
 from mobachess_core.hero.ginseng.rules import GinsengRules
+from mobachess_core.hero.kikimora.rules import KikimoraRules
 from mobachess_core.hero.leshy.mechanic import LESHY, LeshyState, Tree, Vine
 from mobachess_core.hero.moleminer.mines import MINES, Blast, MineCell, MineState, Trigger
 from mobachess_core.hero.phoenix.mechanic import PHOENIX, Incubation, PhoenixState
@@ -367,9 +369,24 @@ class _Encoder(_Budget):
                         )
                         or (type(value) is ShivaRules and f.name == "dispel" and not value.dispel)
                         or (
+                            type(value) is AresRules
+                            and f.name == "stun_on_ground_collision"
+                            and not value.stun_on_ground_collision
+                        )
+                        or (
+                            type(value) is KikimoraRules
+                            and f.name == "adjacent_yarn"
+                            and not value.adjacent_yarn
+                        )
+                        or (
+                            type(value) is ClownState
+                            and f.name == "box_moves"
+                            and not value.box_moves
+                        )
+                        or (
                             type(value) is ClowngangerRules
-                            and f.name == "mobile_boxes"
-                            and not value.mobile_boxes
+                            and f.name in {"mobile_boxes", "independent_box_moves"}
+                            and not getattr(value, f.name)
                         )
                         or (
                             type(value) is EbisuRules
@@ -522,7 +539,21 @@ class _Decoder(_Budget):
             legacy_clown = (
                 cls is ClowngangerRules
                 and type(raw) is dict
-                and set(raw) == expected - {"mobile_boxes"}
+                and set(raw) < expected
+                and expected - set(raw) <= {"mobile_boxes", "independent_box_moves"}
+            )
+            legacy_clown_state = (
+                cls is ClownState and type(raw) is dict and set(raw) == expected - {"box_moves"}
+            )
+            legacy_ares = (
+                cls is AresRules
+                and type(raw) is dict
+                and set(raw) == expected - {"stun_on_ground_collision"}
+            )
+            legacy_kikimora = (
+                cls is KikimoraRules
+                and type(raw) is dict
+                and set(raw) == expected - {"adjacent_yarn"}
             )
             legacy_ebisu = (
                 cls is EbisuRules and type(raw) is dict and set(raw) == expected - {"luck_ultimate"}
@@ -550,6 +581,9 @@ class _Decoder(_Budget):
                     and not legacy_crow
                     and not legacy_shiva
                     and not legacy_clown
+                    and not legacy_clown_state
+                    and not legacy_ares
+                    and not legacy_kikimora
                     and not legacy_items
                     and not legacy_ebisu
                     and not legacy_phoenix
@@ -572,7 +606,14 @@ class _Decoder(_Budget):
             if legacy_shiva:
                 field_values["dispel"] = False
             if legacy_clown:
-                field_values["mobile_boxes"] = False
+                field_values.setdefault("mobile_boxes", False)
+                field_values.setdefault("independent_box_moves", False)
+            if legacy_clown_state:
+                field_values["box_moves"] = ()
+            if legacy_ares:
+                field_values["stun_on_ground_collision"] = False
+            if legacy_kikimora:
+                field_values["adjacent_yarn"] = False
             if legacy_ginseng:
                 field_values["starts_on_cooldown"] = False
             if legacy_phoenix:

@@ -196,15 +196,12 @@ class Game:
         if rejected is not None:
             return rejected
         actor = self._piece(piece_id)
-        extra = actor is not None and self._registry.extra_move(
-            self._registry.context(
-                {p.id: p for p in self._context().pieces}, self._turn, self._mechanics, side
-            ),
-            actor,
-        )
-        if self.mode is GameMode.MOBA and self._move_used and not extra:
+        budget = self.hero_context()
+        if self.mode is GameMode.MOBA and (
+            self._move_used if actor is None else not budget.move_available(actor, self._move_used)
+        ):
             return ActionResult(False, "MOVE_ALREADY_USED")
-        piece = self._piece(piece_id)
+        move_used = self._move_used or budget.uses_ordinary_move(actor)
         prepared = self._engine.move(
             self._context(),
             side,
@@ -216,7 +213,7 @@ class Game:
         if prepared.context is None:
             return ActionResult(False, prepared.code)
         if self.mode is GameMode.MOBA and not self._finishable(
-            prepared.context, side, True, not self._ability_used
+            prepared.context, side, move_used, not self._ability_used
         ):
             return ActionResult(False, "KING_IN_CHECK")
         self.tick()
@@ -224,12 +221,12 @@ class Game:
             return ActionResult(False, "GAME_OVER")
         self._publish(prepared)
         self._halfmove = (
-            0 if prepared.capture or (piece and piece.body is Body.PAWN) else self._halfmove + 1
+            0 if prepared.capture or (actor and actor.body is Body.PAWN) else self._halfmove + 1
         )
         if self.mode is GameMode.CLASSIC:
             self._advance()
         else:
-            self._move_used = True
+            self._move_used = move_used
         self._version += 1
         return ActionResult(True, "SUCCESS")
 
@@ -368,18 +365,12 @@ class Game:
         if self._outcome.finished or side is not self._active:
             return ()
         actor = self._piece(piece_id)
-        extra = actor is not None and self._registry.extra_move(
-            self._registry.context(
-                {p.id: p for p in self._context().pieces}, self._turn, self._mechanics, side
-            ),
-            actor,
-        )
-        if self.mode is GameMode.MOBA and self._move_used and not extra:
+        if actor is None or actor.side is not side:
             return ()
-        piece = self._piece(piece_id)
-        if piece is None or piece.side is not side:
+        budget = self.hero_context()
+        if self.mode is GameMode.MOBA and not budget.move_available(actor, self._move_used):
             return ()
-        return self._targets(piece)
+        return self._targets(actor, self._move_used or budget.uses_ordinary_move(actor))
 
     def _visible_query(self, viewer: Side) -> "Game":
         state = self._registry.project(
@@ -512,7 +503,12 @@ class Game:
             pawn = game._board.get(Position(ep.row + direction, ep.column))
             if (
                 ep in game._board
-                or Position(ep.row - direction, ep.column) in game._board
+                or (
+                    Position(ep.row - direction, ep.column) in game._board
+                    and game._registry.requires_empty_en_passant_origin(
+                        moba=game.mode is GameMode.MOBA
+                    )
+                )
                 or pawn is None
                 or pawn.body is not Body.PAWN
                 or pawn.side is not pawn_side
@@ -563,6 +559,11 @@ class Game:
                 effect_attributes=(("turn", str(self._turn)), ("side", self._active.value))
                 + tuple((f"p.{i}", f"{p.row},{p.column}") for i, p in frame.positions),
             ),
+        )
+
+    def hero_context(self) -> HeroActionContext:
+        return self._registry.context(
+            {p.id: p for p in self._context().pieces}, self._turn, self._mechanics, self._active
         )
 
     def hero_definition(self, hero_id: str) -> HeroDefinition | None:
@@ -765,38 +766,44 @@ class Game:
             move_context = self._registry.context(
                 {p.id: p for p in context.pieces}, context.turn_number, context.mechanics, side
             )
-            if not move_used or any(
-                self._registry.extra_move(move_context, p)
-                for p in context.board.values()
-                if p.side is side
+            # Sandbox can end without an ordinary move when exercising a separate step.
+            if (
+                not move_used
+                and context.mechanics.get(SANDBOX).enabled
+                and any(
+                    not move_context.uses_ordinary_move(p)
+                    for p in context.board.values()
+                    if p.side is side
+                )
+                and not self._in_check(
+                    self._ending_context(context, side, decrement_blindness=False), side
+                )
             ):
-                for p in context.board.values():
-                    if (
-                        p.side is not side
-                        or move_used
-                        and not self._registry.extra_move(move_context, p)
-                    ):
-                        continue
-                    for row in range(8):
-                        for column in range(8):
-                            promotion = (
-                                Body.QUEEN
-                                if p.body is Body.PAWN and row == (7 if side is Side.WHITE else 0)
-                                else None
-                            )
-                            prepared = self._engine.move(
-                                context, side, p.id, Position(row, column), promotion
-                            )
-                            if prepared.context is not None:
-                                # Preserve the fast normal-move path before expanding items.
-                                if not self._in_check(
-                                    self._ending_context(
-                                        prepared.context, side, decrement_blindness=False
-                                    ),
-                                    side,
-                                ):
-                                    return True
-                                pending.append((prepared.context, True, ability_remaining))
+                return True
+            for p in context.board.values():
+                if p.side is not side or not move_context.move_available(p, move_used):
+                    continue
+                next_used = move_used or move_context.uses_ordinary_move(p)
+                for row in range(8):
+                    for column in range(8):
+                        promotion = (
+                            Body.QUEEN
+                            if p.body is Body.PAWN and row == (7 if side is Side.WHITE else 0)
+                            else None
+                        )
+                        prepared = self._engine.move(
+                            context, side, p.id, Position(row, column), promotion
+                        )
+                        if prepared.context is not None:
+                            # Preserve the fast normal-move path before expanding items.
+                            if next_used and not self._in_check(
+                                self._ending_context(
+                                    prepared.context, side, decrement_blindness=False
+                                ),
+                                side,
+                            ):
+                                return True
+                            pending.append((prepared.context, next_used, ability_remaining))
             if ability_remaining:
                 for p in context.board.values():
                     definition = self._registry.get(p.hero_id)
@@ -859,7 +866,7 @@ class Game:
     def _piece(self, piece_id: int) -> Piece | None:
         return next((p for p in self._board.values() if p.id == piece_id), None)
 
-    def _targets(self, piece: Piece) -> tuple[Position, ...]:
+    def _targets(self, piece: Piece, move_used_after: bool = True) -> tuple[Position, ...]:
         targets = []
         for row in range(8):
             for column in range(8):
@@ -879,7 +886,9 @@ class Game:
                 )
                 if prepared.context is not None and (
                     self.mode is not GameMode.MOBA
-                    or self._finishable(prepared.context, piece.side, True, not self._ability_used)
+                    or self._finishable(
+                        prepared.context, piece.side, move_used_after, not self._ability_used
+                    )
                 ):
                     targets.append(target)
         return tuple(targets)

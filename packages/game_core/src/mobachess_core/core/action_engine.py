@@ -157,8 +157,11 @@ class ActionEngine:
                         moba,
                     )
                     return self._after_move(prepared, actor, target, side)
-        next_context = replace(context, rights=preview.rights, ep=preview.ep)
-        prepared = self._finish(next_context, pieces, side, captures, events, moba)
+        ep = preview.ep if hero_context.uses_ordinary_move(actor) else context.ep
+        next_context = replace(context, rights=preview.rights, ep=ep)
+        prepared = self._finish(
+            next_context, pieces, side, captures, events, moba, move=(actor, target)
+        )
         return self._after_move(prepared, actor, target, side)
 
     def settle_item_summon(
@@ -470,6 +473,7 @@ class ActionEngine:
         check_safety: bool = True,
         ordered_steps: tuple[Callable[[HeroActionContext], HeroEffect], ...] = (),
         capture_metadata: tuple[CaptureEffect, ...] = (),
+        move: tuple[Piece, Position] | None = None,
     ) -> Prepared:
         before = self.registry.context(
             {p.id: p for p in context.pieces}, context.turn_number, context.mechanics, side
@@ -758,9 +762,23 @@ class ActionEngine:
             pawn_side = Side.WHITE if ep.row == 2 else Side.BLACK
             direction = 1 if pawn_side is Side.WHITE else -1
             origin = Position(ep.row - direction, ep.column)
+            occupant = board.get(origin)
+            origin_allowed = occupant is None
+            if occupant is not None:
+                previous = before.pieces.get(occupant.id)
+                allowed = previous is not None and previous.position == origin
+                if move is not None:
+                    mover, destination = move
+                    # An ordinary move creates a new right only on a double pawn step.
+                    allowed = not before.uses_ordinary_move(mover) and (
+                        allowed or (mover.id == occupant.id and destination == origin)
+                    )
+                origin_allowed = allowed and not self.registry.requires_empty_en_passant_origin(
+                    moba=moba
+                )
             if (
-                ep in board
-                or origin in board
+                not origin_allowed
+                or ep in board
                 or pawn is None
                 or pawn.body is not Body.PAWN
                 or pawn.side is not pawn_side

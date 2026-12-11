@@ -13,10 +13,12 @@ import pytest
 from mobachess_core.core.game import Game
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
 from mobachess_core.hero.ares.definition import definition as ares
+from mobachess_core.hero.ares.rules import AresRules
 from mobachess_core.hero.bolotnik.definition import definition as bolotnik
 from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN
 from mobachess_core.hero.bountycrow.definition import definition as crow
+from mobachess_core.hero.bountycrow.rules import BountyCrowRules
 from mobachess_core.hero.chronomlin.definition import definition as chronomlin
 from mobachess_core.hero.faun.definition import definition as faun
 from mobachess_core.hero.faun.mechanic import FAUN
@@ -25,6 +27,7 @@ from mobachess_core.hero.izba.definition import BABA_YAGA
 from mobachess_core.hero.izba.definition import definition as izba
 from mobachess_core.hero.izba.rules import IzbaRules
 from mobachess_core.hero.kikimora.definition import definition as kikimora
+from mobachess_core.hero.kikimora.rules import KikimoraRules
 from mobachess_core.hero.leshy.definition import definition as leshy
 from mobachess_core.hero.leshy.mechanic import LESHY
 from mobachess_core.hero.leshy.rules import LeshyRules
@@ -247,13 +250,13 @@ def test_life_trio_match_executable_java(scenario, observations):
         (
             EBISU,
             lumeshard(),
-            crow(),
-            ares(),
+            crow(BountyCrowRules(bounty_cooldown=3)),
+            ares(AresRules(spear_cooldown=3, stun_on_ground_collision=False)),
             zeus(ZeusRules(lightning_cooldown=1, permanent_charges=False)),
             chronomlin(),
-            kikimora(),
+            kikimora(KikimoraRules(yarn_cooldown=3, adjacent_yarn=False)),
             faun(FaunRules(diamond_cast=False)),
-            bolotnik(BolotnikRules(ultimate_captures=2, random_ambush=False)),
+            bolotnik(BolotnikRules(mud_cooldown=4, ultimate_captures=2, random_ambush=False)),
             moleminer(),
             izba(IzbaRules(1, 1) if custom else IzbaRules(lifetime_turns=3)),
             BABA_YAGA,

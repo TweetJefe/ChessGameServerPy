@@ -18,7 +18,7 @@ def game() -> Game:
         (
             Piece(1, W, Body.KING, Position(0, 0)),
             Piece(2, B, Body.KING, Position(7, 7)),
-            Piece(3, W, Body.ROOK, Position(2, 2), "PUDGE", cooldown=2, ultimate_charge=2),
+            Piece(3, W, Body.ROOK, Position(2, 2), "PUDGE", cooldown=2, ultimate_charge=1),
             Piece(4, B, Body.BISHOP, Position(5, 5), "LUMESHARD", cooldown=3, ultimate_charge=2),
             Piece(5, B, Body.KNIGHT, Position(5, 4), "FAUN", cooldown=3, ultimate_charge=2),
         ),
@@ -111,8 +111,8 @@ def test_ultimate_price_is_public_but_accumulated_readiness_stays_private() -> N
         view = PlayerViewBuilder().build(snapshot, ViewerContext(side.value, side))
         pieces = {p["id"]: p for p in view["pieces"]}
         assert pieces[1]["ultimate_cost"] == pieces[2]["ultimate_cost"] == 0
-        assert pieces[3]["ultimate_cost"] == 2  # Ebisu has its own resource strategy.
-        assert pieces[3]["ultimate_charge"] == (2 if side is W else 0)
+        assert pieces[3]["ultimate_cost"] == 1  # Ebisu has its own resource strategy.
+        assert pieces[3]["ultimate_charge"] == (1 if side is W else 0)
         assert pieces[4]["ultimate_cost"] > 0
         assert pieces[4]["ultimate_charge"] == (2 if side is B else 0)
     assert match.snapshot() == snapshot

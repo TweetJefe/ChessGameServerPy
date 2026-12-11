@@ -8,7 +8,7 @@ from mobachess_core.state.models import Body, Piece, Position, Side
 from mobachess_server.app import create_app
 from mobachess_server.room import runtime as runtime_module
 from support.settings import settings
-from support.ws import command, join, until
+from support.ws import accepted, authenticate, command, join, until
 
 
 def test_box_can_be_selected_moved_and_replayed_over_wss(
@@ -34,39 +34,75 @@ def test_box_can_be_selected_moved_and_replayed_over_wss(
         client.websocket_connect("/ws") as black,
     ):
         match, version = join(white, black)
-        cast = command(
+
+        def perform(player, opponent, kind, payload=None):
+            nonlocal version
+            snapshot = accepted(player, kind, match, version, payload)
+            version = snapshot["state_version"]
+            until(opponent, "Snapshot")
+            return snapshot
+
+        def pawn(snapshot):
+            return next(p for p in snapshot["payload"]["pieces"] if p["id"] == 4)
+
+        def step(identity, row, column):
+            return {"piece_id": identity, "destination": {"row": row, "column": column}}
+
+        def targets(player, opponent):
+            query = command("GetTargets", {"piece_id": 4}, match_id=match)
+            player.send_json(query)
+            result = until(player, "Targets", query["request_id"])
+            until(player, "Snapshot")
+            until(opponent, "Snapshot")
+            return result["payload"]["targets"]
+
+        own = perform(
+            white,
+            black,
             "CastAbility",
-            {"piece_id": 3, "ability_id": "BOX", "target": {"row": 2, "column": 3}},
-            match_id=match,
-            expected_version=version,
+            {
+                "piece_id": 3,
+                "ability_id": "BOX",
+                "target": {"row": 2, "column": 3},
+            },
         )
-        white.send_json(cast)
-        receipt = until(white, "CommandResult", cast["request_id"])
-        assert receipt["payload"]["accepted"], receipt
-        own = until(white, "Snapshot")
-        until(black, "Snapshot")
-        pawn = next(p for p in own["payload"]["pieces"] if p["id"] == 4)
-        assert pawn["boxed"] and pawn["move_available"]
-        query = command("GetTargets", {"piece_id": 4}, match_id=match)
-        white.send_json(query)
-        targets = until(white, "Targets", query["request_id"])
-        assert {"row": 2, "column": 4} in targets["payload"]["targets"]
-        until(white, "Snapshot")
-        until(black, "Snapshot")
-        move = command(
-            "MovePiece",
-            {"piece_id": 4, "destination": {"row": 2, "column": 4}},
-            match_id=match,
-            expected_version=own["state_version"],
-        )
+        assert pawn(own)["boxed"] and not pawn(own)["move_available"]
+        assert targets(white, black) == []
+        perform(white, black, "MovePiece", step(1, 0, 1))
+        perform(white, black, "EndTurn")
+        perform(black, white, "MovePiece", step(2, 7, 6))
+        perform(black, white, "EndTurn")
+
+        own = perform(white, black, "MovePiece", step(1, 0, 0))
+        assert own["payload"]["move_used"] and pawn(own)["move_available"]
+        assert {"row": 2, "column": 4} in targets(white, black)
+
+        move = command("MovePiece", step(4, 2, 4), match_id=match, expected_version=version)
         white.send_json(move)
         receipt = until(white, "CommandResult", move["request_id"])
-        assert receipt["payload"]["accepted"], receipt
+        assert receipt["payload"]["accepted"]
         own = until(white, "Snapshot")
-        enemy = until(black, "Snapshot")
-        for snapshot in (own, enemy):
-            pawn = next(p for p in snapshot["payload"]["pieces"] if p["id"] == 4)
-            assert pawn["position"] == {"row": 2, "column": 4}
-            assert pawn["boxed"] and pawn["boxed_through_turn"] == 3
-        room = app.state.runtime.rooms[match]
-        assert replay(room.replay.export_state()).export_state() == room.game.export_state()
+        other = until(black, "Snapshot")
+        for snapshot in (own, other):
+            assert pawn(snapshot)["position"] == {"row": 2, "column": 4}
+            assert pawn(snapshot)["boxed_through_turn"] == 3
+            assert snapshot["state_version"] == version + 1
+        assert not pawn(own)["move_available"]
+
+        # A retry returns the saved receipt; a fresh click is a new, rejected action.
+        with client.websocket_connect("/ws") as resumed:
+            authenticate(resumed, "alice-local")
+            restored = until(resumed, "Snapshot")
+            assert restored["state_version"] == version + 1
+            assert not pawn(restored)["move_available"]
+            resumed.send_json(move)
+            assert until(resumed, "CommandResult", move["request_id"]) == receipt
+            retry = command(
+                "MovePiece", step(4, 2, 3), match_id=match, expected_version=version + 1
+            )
+            resumed.send_json(retry)
+            denied = until(resumed, "CommandResult", retry["request_id"])
+            assert denied["payload"]["code"] == "MOVE_ALREADY_USED"
+            room = app.state.runtime.rooms[match]
+            assert room.game.snapshot().version == version + 1
+            assert replay(room.replay.export_state()).export_state() == room.game.export_state()

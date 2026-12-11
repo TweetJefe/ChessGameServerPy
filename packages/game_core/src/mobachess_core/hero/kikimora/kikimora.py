@@ -24,30 +24,39 @@ class KikimoraHero(ResourceHero):
         )
         object.__setattr__(self, "rules", rules)
 
-    @staticmethod
-    def yarn_targets(context: HeroActionContext, actor: Piece, first: Piece) -> tuple[Piece, ...]:
+    def _can_link(self, context: HeroActionContext, actor: Piece, target: Piece) -> bool:
+        if target.body is Body.KING or target.potted or context.magic_immune(target, actor):
+            return False
+        return not self.rules.adjacent_yarn or (
+            target.body not in (Body.WARD, Body.EGG)
+            and not target.boxed_through_turn
+            and not context.blocks(target, "CAPTURE")
+        )
+
+    def yarn_targets(
+        self, context: HeroActionContext, actor: Piece, first: Piece
+    ) -> tuple[Piece, ...]:
         assert actor.position is not None and first.position is not None
+        if not self._can_link(context, actor, first):
+            return (first,)
         dr, dc = (
             first.position.row - actor.position.row,
             first.position.column - actor.position.column,
         )
         divisor = gcd(abs(dr), abs(dc))
         dr, dc = dr // divisor, dc // divisor
-        result = [first]
-        for n in range(1, 2 // max(abs(dr), abs(dc)) + 1):
+        reach = 1 if self.rules.adjacent_yarn else 2
+        for n in range(1, reach // max(abs(dr), abs(dc)) + 1):
             square = Position(first.position.row + dr * n, first.position.column + dc * n)
             if not 0 <= square.row < 8 or not 0 <= square.column < 8:
                 break
             next_piece = next((p for p in context.pieces.values() if p.position == square), None)
-            if next_piece is not None:
-                if (
-                    next_piece.body is not Body.KING
-                    and not next_piece.potted
-                    and not context.magic_immune(next_piece, actor)
-                ):
-                    result.append(next_piece)
+            if next_piece is None:
+                continue
+            if not self._can_link(context, actor, next_piece):
                 break
-        return tuple(result)
+            return first, next_piece
+        return (first,)
 
     def preview_available(self, context: HeroActionContext, request: AbilityRequest) -> HeroEffect:
         actor = context.pieces[request.actor_id]
