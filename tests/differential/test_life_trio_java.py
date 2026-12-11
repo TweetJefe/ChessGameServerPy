@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from mobachess_core.core.game import Game
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
+from mobachess_core.economy.rules import ECONOMY_RULES, LEGACY_ECONOMY
 from mobachess_core.hero.ares.definition import definition as ares
 from mobachess_core.hero.ares.rules import AresRules
 from mobachess_core.hero.bolotnik.definition import definition as bolotnik
@@ -281,6 +282,7 @@ def test_life_trio_match_executable_java(scenario, observations):
         mechanics=(
             MechanicStates()
             .with_state(TURN_INCOME, TurnIncomeRules(enabled=False))
+            .with_state(ECONOMY_RULES, LEGACY_ECONOMY)
             .with_state(SUMMONS, SummonState(True, 1234567))
             .with_state(SUPERNOVA, SupernovaState(7654321, 7654321))
         ),

@@ -208,8 +208,8 @@ def test_five_native_borrowed_composite_revival_skip_and_privacy(
         assert not final["payload"]["move_used"] and not final["payload"]["ability_used"]
         assert final["payload"]["final"]["pending_skip"] is None
         assert len(final["payload"]["pieces"]) == 9
-        assert final["payload"]["economy"]["white_halves"] == 14
-        assert final["payload"]["economy"]["black_halves"] == 6
+        assert final["payload"]["economy"]["white_halves"] == 11
+        assert final["payload"]["economy"]["black_halves"] == 5
         assert any(e["effect_type"] == "turnFlow.skipped" for e in final["payload"]["events"])
         native = {
             e["ability_id"]

@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from mobachess_core.core.game import Game
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
+from mobachess_core.economy.rules import ECONOMY_RULES, LEGACY_ECONOMY
 from mobachess_core.hero.ares.definition import definition as ares
 from mobachess_core.hero.ares.rules import AresRules
 from mobachess_core.hero.bountycrow.definition import definition as crow
@@ -160,7 +161,9 @@ def test_three_heroes_match_executable_java(scenario, observations):
     # The frozen Java baseline predates periodic income.
     game = Game.from_pieces(
         pieces,
-        mechanics=MechanicStates().with_state(TURN_INCOME, TurnIncomeRules(enabled=False)),
+        mechanics=MechanicStates()
+        .with_state(TURN_INCOME, TurnIncomeRules(enabled=False))
+        .with_state(ECONOMY_RULES, LEGACY_ECONOMY),
         registry=registry,
         active=initial_side,
         mode=GameMode.MOBA,

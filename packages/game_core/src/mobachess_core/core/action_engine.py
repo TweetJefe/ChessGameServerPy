@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from mobachess_core.economy.gold import GOLD, GoldChange
+from mobachess_core.economy.rules import ECONOMY_RULES
 from mobachess_core.hero.ability import AbilityCost, AbilityRequest
 from mobachess_core.hero.context import HeroActionContext
 from mobachess_core.hero.effect import CaptureEffect, HeroEffect
@@ -788,16 +789,7 @@ class ActionEngine:
         if moba and economy.enabled:
             for victim_id, actor_id, credited in rewarded:
                 victim, actor = pieces[victim_id], pieces[actor_id]
-                price = {
-                    Body.PAWN: 2 if victim.hero_id else 1,
-                    Body.ROOK: 5,
-                    Body.KNIGHT: 3,
-                    Body.BISHOP: 3,
-                    Body.QUEEN: 6,
-                    Body.EGG: 3,
-                    Body.ARCHBISHOP: 3,
-                    Body.WARD: 1,
-                }[victim.body]
+                reward = context.mechanics.get(ECONOMY_RULES).capture_halves(victim)
                 mark = next((m for m in economy.marks if m.target_id == victim_id), None)
                 bounty = (
                     3 if mark is not None and mark.expires_after_turn >= context.turn_number else 0
@@ -809,7 +801,7 @@ class ActionEngine:
                         credited,
                         actor_id,
                         victim_id,
-                        price * 2,
+                        reward,
                         bounty,
                         self.registry.capture_bonus(actor),
                     )

@@ -168,8 +168,8 @@ def test_terrain_actions_recipient_privacy_and_resume(
         final = act(black, white, "EndTurn")
         assert version == 23 and final["payload"]["turn_number"] == 9
         assert {p["id"] for p in final["payload"]["pieces"]} == {1, 2, 3, 4}
-        assert final["payload"]["economy"]["white_halves"] == 20
-        assert final["payload"]["economy"]["black_halves"] == 16
+        assert final["payload"]["economy"]["white_halves"] == 12
+        assert final["payload"]["economy"]["black_halves"] == 10
         assert final["payload"]["terrain"]["clouds"] == []
         assert final["payload"]["terrain"]["mud"] == []
         assert all(

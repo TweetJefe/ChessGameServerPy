@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from mobachess_core.economy.rules import EconomyRules
+
 
 @dataclass(frozen=True)
 class Item:
@@ -11,14 +13,15 @@ class Item:
     targeted: bool = False
 
 
+_PRICES = EconomyRules()
 CATALOG = MappingProxyType(
     {
-        "WITHERED_BRANCH": Item("Withered Branch", 1, targeted=True),
-        "GINSENGS_ROOT": Item("Ginseng's Root", 7),
-        "PIRATES_SIGHT": Item("Pirate's Sight", 2, targeted=True),
-        "LOST_TELESCOPE": Item("Lost Telescope", 5),
-        "KINGS_IMMUNITY": Item("King's Immunity", 9),
-        "POCKET_WARRIOR": Item("Pocket Warrior", 3, targeted=True),
+        "WITHERED_BRANCH": Item("Withered Branch", _PRICES.branch_price, targeted=True),
+        "GINSENGS_ROOT": Item("Ginseng's Root", _PRICES.root_price),
+        "PIRATES_SIGHT": Item("Pirate's Sight", _PRICES.sight_price, targeted=True),
+        "LOST_TELESCOPE": Item("Lost Telescope", _PRICES.telescope_price),
+        "KINGS_IMMUNITY": Item("King's Immunity", _PRICES.immunity_price),
+        "POCKET_WARRIOR": Item("Pocket Warrior", _PRICES.warrior_price, targeted=True),
     }
 )
 SLOTS = 3

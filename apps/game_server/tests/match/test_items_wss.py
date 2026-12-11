@@ -72,7 +72,7 @@ def test_buy_query_use_dedup_private_inventory_recovery_and_replay(
         assert inventories(own)[3] == ["WITHERED_BRANCH", None, None]
         assert inventories(other)[3] == ["WITHERED_BRANCH", None, None]
         debit = own["payload"]["economy"]["history"][-1]
-        assert (debit["kind"], debit["total_halves"]) == ("PURCHASE", -2)
+        assert (debit["kind"], debit["total_halves"]) == ("PURCHASE", -4)
         assert other["payload"]["economy"]["history"] == []
         assert {entry["item_id"] for entry in own["payload"]["items"]["catalog"]} == {
             "WITHERED_BRANCH",
@@ -82,6 +82,16 @@ def test_buy_query_use_dedup_private_inventory_recovery_and_replay(
             "KINGS_IMMUNITY",
             "POCKET_WARRIOR",
         }
+        for response in (own, other):
+            prices = {i["item_id"]: i["price"] for i in response["payload"]["items"]["catalog"]}
+            assert prices == {
+                "WITHERED_BRANCH": 2,
+                "GINSENGS_ROOT": 7,
+                "PIRATES_SIGHT": 3,
+                "LOST_TELESCOPE": 5,
+                "KINGS_IMMUNITY": 9,
+                "POCKET_WARRIOR": 5,
+            }
         a.send_json(buy)
         assert until(a, "CommandResult", buy["request_id"]) == buy_receipt
         assert until(a, "Snapshot")["state_version"] == own["state_version"]

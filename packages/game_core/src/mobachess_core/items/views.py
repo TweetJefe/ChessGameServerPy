@@ -3,6 +3,7 @@
 from dataclasses import replace
 from typing import Any
 
+from mobachess_core.economy.rules import ECONOMY_RULES
 from mobachess_core.hero.clownganger.mechanic import CLOWN
 from mobachess_core.hero.context import HeroActionContext
 from mobachess_core.hero.defaults import default_registry
@@ -82,7 +83,12 @@ def item_view(
     unassisted = without_sight_reveal(context, side) if context else None
     return {
         "catalog": [
-            {"item_id": key, "name": item.name, "price": item.price, "targeted": item.targeted}
+            {
+                "item_id": key,
+                "name": item.name,
+                "price": snapshot.mechanics.get(ECONOMY_RULES).item_price(key),
+                "targeted": item.targeted,
+            }
             for key, item in CATALOG.items()
         ],
         "branch_stock": items.remaining_branches(side),

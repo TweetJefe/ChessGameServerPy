@@ -175,7 +175,7 @@ def test_summon_trees_egg_hatch_mass_moves_and_resume(
         final = act(white, black, "EndTurn")
         assert version == 29 and final["payload"]["turn_number"] == 12
         assert len(final["payload"]["pieces"]) == 8
-        assert final["payload"]["economy"]["white_halves"] == 12
+        assert final["payload"]["economy"]["white_halves"] == 10
         assert final["payload"]["economy"]["black_halves"] == 4
         abilities = [
             e["ability_id"] for e in final["payload"]["events"] if e["kind"] == "ABILITY_USED"

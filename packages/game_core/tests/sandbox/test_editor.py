@@ -72,7 +72,7 @@ def test_unlimited_native_cooldown_and_ultimates_no_clock_or_cast_budget():
 def test_real_shop_charge_limits_use_and_reset_both_sides():
     g = editor.create_sandbox()
     assert g.buy_item(W, 1, "WITHERED_BRANCH").accepted
-    assert g.snapshot().white_halves == 1998
+    assert g.snapshot().white_halves == 1996
     assert g.buy_item(W, 1, "PIRATES_SIGHT").code == "PURCHASE_LIMIT_REACHED"
     assert g.use_item(W, 1, 0, Position(1, 1)).accepted
     assert Position(1, 1) in g.snapshot().mechanics.get(ITEMS).obstacles()
@@ -82,7 +82,7 @@ def test_real_shop_charge_limits_use_and_reset_both_sides():
     assert g.buy_item(W, 1, "PIRATES_SIGHT").accepted
     assert g.end_turn(W).accepted
     assert g.buy_item(B, 2, "WITHERED_BRANCH").accepted
-    assert g.snapshot().mechanics.get(GOLD).black_halves == 1998
+    assert g.snapshot().mechanics.get(GOLD).black_halves == 1996
 
 
 def test_clear_after_finished_game_preserves_event_ids_and_editing_reopens():

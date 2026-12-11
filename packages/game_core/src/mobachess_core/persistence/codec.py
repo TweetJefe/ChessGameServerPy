@@ -27,6 +27,7 @@ from mobachess_core.draft.state import (
 )
 from mobachess_core.economy.gold import GOLD, BountyMark, GoldChange, GoldState
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
+from mobachess_core.economy.rules import ECONOMY_RULES, EconomyRules
 from mobachess_core.hero.ares.rules import AresRules
 from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN, MudCell, TerrainState
@@ -109,6 +110,7 @@ _TYPES: dict[str, type[Any]] = {
     "economy.BountyMark": BountyMark,
     "economy.GoldChange": GoldChange,
     "economy.GoldState": GoldState,
+    "economy.EconomyRules": EconomyRules,
     "hero.ebisu.EbisuLuckState": EbisuLuckState,
     "items.ItemTurnLimits": ItemTurnLimits,
     "economy.TurnIncomeRules": TurnIncomeRules,
@@ -217,6 +219,7 @@ _KEYS: dict[str, MechanicKey[Any]] = {
     for key in (
         SANDBOX,
         GOLD,
+        ECONOMY_RULES,
         EBISU_LUCK,
         TURN_INCOME,
         ITEMS,

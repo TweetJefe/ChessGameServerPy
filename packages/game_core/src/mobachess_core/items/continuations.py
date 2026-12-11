@@ -5,6 +5,7 @@ from dataclasses import replace
 
 from mobachess_core.core.action_engine import ActionEngine, Context
 from mobachess_core.economy.gold import GOLD
+from mobachess_core.economy.rules import ECONOMY_RULES
 from mobachess_core.hero.faun.mechanic import FAUN
 from mobachess_core.hero.moleminer.mines import MINES
 from mobachess_core.items.actions import nearby, prepare_purchase, prepare_use
@@ -42,7 +43,7 @@ def item_continuations(
                 if item_id == "LOST_TELESCOPE":
                     continue
             else:
-                if item.price * 2 > balance:
+                if context.mechanics.get(ECONOMY_RULES).item_price(item_id) * 2 > balance:
                     continue
                 if item_id in ("LOST_TELESCOPE", "GINSENGS_ROOT") and (
                     not ability_remaining or actor.hero_id is None
@@ -119,6 +120,7 @@ def hopeless_king_contact(context: Context, side: Side, move_used: bool) -> bool
             "items",
             "positionHistory",
             "turnIncome",
+            "economyRules",
             "itemTurnLimits",
             "ebisuLuck",
             "bolotnikVolley",

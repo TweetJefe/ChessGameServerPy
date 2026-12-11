@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 from mobachess_core.core.action_engine import ActionEngine, Context, Prepared
 from mobachess_core.economy.gold import GOLD
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules, finish_turn_income
+from mobachess_core.economy.rules import ECONOMY_RULES, EconomyRules
 from mobachess_core.hero.ability import AbilityDefinition, AbilityRequest
 from mobachess_core.hero.context import HeroActionContext
 from mobachess_core.hero.defaults import default_registry
@@ -72,6 +73,7 @@ class Game:
         self._mechanics = MechanicStates()
         if self.mode is GameMode.MOBA:
             self._mechanics = self._registry.initialize_mechanics(self._mechanics)
+            self._mechanics = self._mechanics.with_state(ECONOMY_RULES, EconomyRules())
             self._mechanics = self._mechanics.with_state(TURN_INCOME, TurnIncomeRules())
             self._mechanics = self._mechanics.with_state(ITEM_TURN_LIMITS, ItemTurnLimits())
         self._clock = clock
@@ -468,6 +470,10 @@ class Game:
                 key == TURN_INCOME for key, _ in mechanics.entries
             ):
                 game._mechanics = game._mechanics.with_state(TURN_INCOME, TurnIncomeRules())
+        if game.mode is GameMode.MOBA and not any(
+            key == ECONOMY_RULES for key, _ in game._mechanics.entries
+        ):
+            game._mechanics = game._mechanics.with_state(ECONOMY_RULES, EconomyRules())
         if game.mode is GameMode.MOBA and not any(
             key == ITEM_TURN_LIMITS for key, _ in game._mechanics.entries
         ):
