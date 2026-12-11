@@ -12,16 +12,20 @@ from pathlib import Path
 import pytest
 from mobachess_core.core.game import Game
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
+from mobachess_core.economy.rules import ECONOMY_RULES, LEGACY_ECONOMY
 from mobachess_core.hero.ares.definition import definition as ares
+from mobachess_core.hero.ares.rules import AresRules
 from mobachess_core.hero.bolotnik.definition import definition as bolotnik
 from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bolotnik.terrain import TERRAIN
 from mobachess_core.hero.bountycrow.definition import definition as crow
+from mobachess_core.hero.bountycrow.rules import BountyCrowRules
 from mobachess_core.hero.chronomlin.definition import definition as chronomlin
 from mobachess_core.hero.faun.definition import definition as faun
 from mobachess_core.hero.faun.mechanic import FAUN
 from mobachess_core.hero.faun.rules import FaunRules
 from mobachess_core.hero.kikimora.definition import definition as kikimora
+from mobachess_core.hero.kikimora.rules import KikimoraRules
 from mobachess_core.hero.lumeshard.definition import definition as lumeshard
 from mobachess_core.hero.moleminer.definition import definition as moleminer
 from mobachess_core.hero.moleminer.mines import MINES
@@ -214,11 +218,11 @@ def test_terrain_trio_match_executable_java(scenario, observations):
         (
             EBISU,
             lumeshard(),
-            crow(),
-            ares(),
+            crow(BountyCrowRules(bounty_cooldown=3)),
+            ares(AresRules(spear_cooldown=3, stun_on_ground_collision=False)),
             zeus(ZeusRules(lightning_cooldown=1, permanent_charges=False)),
             chronomlin(),
-            kikimora(),
+            kikimora(KikimoraRules(yarn_cooldown=3, adjacent_yarn=False)),
             faun(
                 FaunRules(1, 1, 1, 1, diamond_cast=False)
                 if custom
@@ -227,7 +231,7 @@ def test_terrain_trio_match_executable_java(scenario, observations):
             bolotnik(
                 BolotnikRules(1, 1, 1, random_ambush=False)
                 if custom
-                else BolotnikRules(ultimate_captures=2, random_ambush=False)
+                else BolotnikRules(mud_cooldown=4, ultimate_captures=2, random_ambush=False)
             ),
             moleminer(MoleminerRules(1, 1) if custom else MoleminerRules()),
         )
@@ -238,6 +242,7 @@ def test_terrain_trio_match_executable_java(scenario, observations):
         registry=registry,
         mechanics=MechanicStates()
         .with_state(TURN_INCOME, TurnIncomeRules(enabled=False))
+        .with_state(ECONOMY_RULES, LEGACY_ECONOMY)
         .with_state(SUMMONS, SummonState(True, 1234567)),
         active=initial_side,
         mode=GameMode.MOBA,

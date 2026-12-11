@@ -28,6 +28,16 @@ class HeroActionContext:
     attack_disabled: frozenset[int] = frozenset()
     registry: "HeroRegistry | None" = None
 
+    def uses_ordinary_move(self, actor: Piece | None) -> bool:
+        return not self.blocks(actor, "INDEPENDENT_MOVE_ONLY")
+
+    def move_available(self, actor: Piece, move_used: bool) -> bool:
+        if self.blocks(actor, "BOX_MOVE_USED"):
+            return False
+        return not move_used or (
+            self.registry is not None and self.registry.extra_move(self, actor)
+        )
+
     def spell_range(self, actor: Piece, base: int) -> int:
         """Extend bounded casting distance, without changing an effect's footprint."""
         return base + int(self.mechanics.get(ITEMS).has_telescope(actor.id))

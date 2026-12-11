@@ -29,7 +29,7 @@ def create_game(settings: Settings, clock: Callable[[], int] | None = None) -> G
                     ultimate_charge=2,
                     starting_color=0,  # Prepared tactical demo, not a fresh match.
                 ),
-                Piece(4, Side.WHITE, Body.PAWN, Position(1, 3), hero_id="STRIX", ultimate_charge=2),
+                Piece(4, Side.WHITE, Body.PAWN, Position(1, 3), hero_id="STRIX", ultimate_charge=3),
                 Piece(5, Side.WHITE, Body.ROOK, Position(3, 0), hero_id="SHIVA", ultimate_charge=2),
                 Piece(
                     6,
@@ -179,7 +179,7 @@ def create_game(settings: Settings, clock: Callable[[], int] | None = None) -> G
         return Game.from_pieces(
             (
                 Piece(1, Side.WHITE, Body.KING, Position(0, 0)),
-                Piece(2, Side.WHITE, Body.ROOK, Position(3, 3), hero_id="PUDGE", ultimate_charge=2),
+                Piece(2, Side.WHITE, Body.ROOK, Position(3, 3), hero_id="PUDGE", ultimate_charge=1),
                 Piece(3, Side.WHITE, Body.BISHOP, Position(3, 2)),
                 Piece(4, Side.BLACK, Body.PAWN, Position(3, 5)),
                 Piece(5, Side.BLACK, Body.KING, Position(7, 7)),

@@ -45,6 +45,9 @@ class HeroRegistry:
     def get(self, hero_id: str | None) -> HeroDefinition | None:
         return self._definitions.get(hero_id) if hero_id is not None else None
 
+    def requires_empty_en_passant_origin(self, *, moba: bool) -> bool:
+        return not moba or not any(d.permits_occupied_en_passant_origin for d in self.definitions)
+
     def owns_effect(self, context: HeroActionContext, piece: Piece, hero_id: str) -> bool:
         """Authorize effect ownership through current identity or verified provenance."""
 

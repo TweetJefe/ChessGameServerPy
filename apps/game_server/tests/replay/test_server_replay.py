@@ -71,13 +71,13 @@ def test_recording_is_durable_and_continues_across_new_monotonic_origin(tmp_path
         _, ended = act(a, match, restored["state_version"], "EndTurn", {})
         assert ended["payload"]["accepted"]
         state = until(a, "Snapshot")
-        assert state["payload"]["clock"]["white_ns"] == 597 * NS
+        assert state["payload"]["clock"]["white_ns"] == (config.seconds - 3) * NS
         doc = journal(second.state.runtime, match)
         assert doc["origin_kind"] == "NEW_MATCH"
         assert replay(doc).export_state() == second.state.runtime.rooms[match].game.export_state()
         origin = replay(doc, through=0)
         assert origin.snapshot().version == 1
-        assert origin.snapshot().clock.white_ns == 600 * NS
+        assert origin.snapshot().clock.white_ns == config.seconds * NS
 
 
 def test_denied_commands_timeout_and_ticks_are_replayable(tmp_path: Path) -> None:
@@ -104,7 +104,7 @@ def test_denied_commands_timeout_and_ticks_are_replayable(tmp_path: Path) -> Non
             now[0] = i * NS
             test.portal.call(app.state.runtime.tick)
         assert len(journal(app.state.runtime, match)["entries"]) <= before + 1
-        now[0] = 601 * NS
+        now[0] = (config.seconds + 1) * NS
         test.portal.call(app.state.runtime.tick)
         doc = journal(app.state.runtime, match)
         result = replay(doc)

@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from mobachess_core.economy.gold import GOLD, GoldChange
+from mobachess_core.economy.rules import ECONOMY_RULES
 from mobachess_core.hero.ability import AbilityCost, AbilityRequest
 from mobachess_core.hero.context import HeroActionContext
 from mobachess_core.hero.effect import CaptureEffect, HeroEffect
@@ -157,8 +158,11 @@ class ActionEngine:
                         moba,
                     )
                     return self._after_move(prepared, actor, target, side)
-        next_context = replace(context, rights=preview.rights, ep=preview.ep)
-        prepared = self._finish(next_context, pieces, side, captures, events, moba)
+        ep = preview.ep if hero_context.uses_ordinary_move(actor) else context.ep
+        next_context = replace(context, rights=preview.rights, ep=ep)
+        prepared = self._finish(
+            next_context, pieces, side, captures, events, moba, move=(actor, target)
+        )
         return self._after_move(prepared, actor, target, side)
 
     def settle_item_summon(
@@ -470,6 +474,7 @@ class ActionEngine:
         check_safety: bool = True,
         ordered_steps: tuple[Callable[[HeroActionContext], HeroEffect], ...] = (),
         capture_metadata: tuple[CaptureEffect, ...] = (),
+        move: tuple[Piece, Position] | None = None,
     ) -> Prepared:
         before = self.registry.context(
             {p.id: p for p in context.pieces}, context.turn_number, context.mechanics, side
@@ -758,9 +763,23 @@ class ActionEngine:
             pawn_side = Side.WHITE if ep.row == 2 else Side.BLACK
             direction = 1 if pawn_side is Side.WHITE else -1
             origin = Position(ep.row - direction, ep.column)
+            occupant = board.get(origin)
+            origin_allowed = occupant is None
+            if occupant is not None:
+                previous = before.pieces.get(occupant.id)
+                allowed = previous is not None and previous.position == origin
+                if move is not None:
+                    mover, destination = move
+                    # An ordinary move creates a new right only on a double pawn step.
+                    allowed = not before.uses_ordinary_move(mover) and (
+                        allowed or (mover.id == occupant.id and destination == origin)
+                    )
+                origin_allowed = allowed and not self.registry.requires_empty_en_passant_origin(
+                    moba=moba
+                )
             if (
-                ep in board
-                or origin in board
+                not origin_allowed
+                or ep in board
                 or pawn is None
                 or pawn.body is not Body.PAWN
                 or pawn.side is not pawn_side
@@ -770,16 +789,7 @@ class ActionEngine:
         if moba and economy.enabled:
             for victim_id, actor_id, credited in rewarded:
                 victim, actor = pieces[victim_id], pieces[actor_id]
-                price = {
-                    Body.PAWN: 2 if victim.hero_id else 1,
-                    Body.ROOK: 5,
-                    Body.KNIGHT: 3,
-                    Body.BISHOP: 3,
-                    Body.QUEEN: 6,
-                    Body.EGG: 3,
-                    Body.ARCHBISHOP: 3,
-                    Body.WARD: 1,
-                }[victim.body]
+                reward = context.mechanics.get(ECONOMY_RULES).capture_halves(victim)
                 mark = next((m for m in economy.marks if m.target_id == victim_id), None)
                 bounty = (
                     3 if mark is not None and mark.expires_after_turn >= context.turn_number else 0
@@ -791,7 +801,7 @@ class ActionEngine:
                         credited,
                         actor_id,
                         victim_id,
-                        price * 2,
+                        reward,
                         bounty,
                         self.registry.capture_bonus(actor),
                     )

@@ -151,7 +151,7 @@ def test_hostile_terrain_still_captures_real_knight_once(kind: str) -> None:
     assert by_id(match, 4).status is PieceStatus.CAPTURED
     assert not snapshot.mechanics.get(TERRAIN).cells
     assert len(snapshot.economy.history) == 1
-    assert snapshot.economy.black_halves == 6
+    assert snapshot.economy.black_halves == 3
     assert by_id(match, 5).ultimate_charge == 1
     if kind == "AMBUSH":
         assert by_id(match, 5).position == sq("h6")

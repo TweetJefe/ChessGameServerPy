@@ -72,33 +72,46 @@ class AresHero(ResourceHero):
         landing = None
         updates = {}
         branches = context.mechanics.get(ITEMS).obstacles()
+        obstacles = branches | context.passage if self.rules.stun_on_ground_collision else branches
         for n in range(1, distance + 1):
             cell = Position(actor.position.row + dr * n, actor.position.column + dc * n)
-            if not 0 <= cell.row < 8 or not 0 <= cell.column < 8 or cell in branches:
+            if not 0 <= cell.row < 8 or not 0 <= cell.column < 8:
                 break
             hit = board.get(cell)
             if carried is None:
-                if hit is not None and (
+                if cell in obstacles:
+                    break
+                if hit is None:
+                    continue
+                if (
                     hit.side is actor.side
                     or hit.body is Body.KING
                     or context.magic_immune(hit, actor)
                 ):
                     break
-                if hit is not None:
-                    carried, landing = hit, cell
-            elif hit is not None:
-                if hit.body is not Body.KING and not hit.potted:
-                    until = context.turn_number + 1
-                    if hit.side is not actor.side and not context.magic_immune(hit, actor):
-                        updates[hit.id] = replace(
-                            hit,
-                            stunned_through_turn=max(hit.stunned_through_turn, until),
-                        )
-                    if not carried.potted:
-                        carried = replace(
-                            carried,
-                            stunned_through_turn=max(carried.stunned_through_turn, until),
-                        )
+                carried, landing = hit, cell
+            elif hit is not None or cell in obstacles:
+                until = context.turn_number + 1
+                stun_target = (
+                    hit
+                    if hit is not None and hit.body is not Body.KING and not hit.potted
+                    else None
+                )
+                if (
+                    stun_target is not None
+                    and stun_target.side is not actor.side
+                    and not context.magic_immune(stun_target, actor)
+                ):
+                    updates[stun_target.id] = replace(
+                        stun_target,
+                        stunned_through_turn=max(stun_target.stunned_through_turn, until),
+                    )
+                if not carried.potted and (
+                    self.rules.stun_on_ground_collision or stun_target is not None
+                ):
+                    carried = replace(
+                        carried, stunned_through_turn=max(carried.stunned_through_turn, until)
+                    )
                 break
             else:
                 landing = cell

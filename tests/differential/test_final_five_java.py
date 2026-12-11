@@ -13,6 +13,7 @@ import pytest
 from mobachess_core.core.game import Game
 from mobachess_core.creation.state import CREATION
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
+from mobachess_core.economy.rules import ECONOMY_RULES, LEGACY_ECONOMY
 from mobachess_core.hero.bolotnik.terrain import TERRAIN
 from mobachess_core.hero.clownganger.definition import definition as clown_definition
 from mobachess_core.hero.clownganger.mechanic import CLOWN
@@ -49,7 +50,7 @@ def default_registry():
         tuple(
             ginseng_definition(GinsengRules(3, 2, starts_on_cooldown=False))
             if d.id == "GINSENG"
-            else clown_definition(ClowngangerRules(mobile_boxes=False))
+            else clown_definition(ClowngangerRules(mobile_boxes=False, independent_box_moves=False))
             if d.id == "CLOWNGANGER"
             else shiva_definition(ShivaRules(lotus_cooldown=3, dispel=False))
             if d.id == "SHIVA"
@@ -98,6 +99,7 @@ def final_states(snapshot):
     for _, borrowed in spells["borrowed"]:
         borrowed["ability"] = borrowed.pop("ability_id")
     clown = plain(states.get(CLOWN))
+    assert clown.pop("box_moves") == []  # Archived boxes never spent independent moves.
     clown["illusions"] = [[v["id"], v] for v in sorted(clown["illusions"], key=lambda v: v["id"])]
     shiva = plain(states.get(SHIVA))
     shiva["random"] = shiva.pop("random_state")
@@ -344,6 +346,7 @@ def test_final_five_match_executable_java(scenario, observations):
         mechanics=(
             MechanicStates()
             .with_state(TURN_INCOME, TurnIncomeRules(enabled=False))
+            .with_state(ECONOMY_RULES, LEGACY_ECONOMY)
             .with_state(SUMMONS, SummonState(True, 1234567))
             .with_state(SUPERNOVA, SupernovaState(7654321, 7654321))
             .with_state(WUKONG, WukongState(314159, 314159))

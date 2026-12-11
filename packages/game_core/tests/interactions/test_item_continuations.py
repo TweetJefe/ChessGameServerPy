@@ -96,7 +96,7 @@ def test_only_branch_in_hand_or_shop_prevents_stalemate_and_remains_usable(
     empty = position("stalemate", side)
     empty._evaluate()
     assert empty.snapshot().outcome.reason == "STALEMATE"
-    game = position("stalemate", side, 0 if hand else 2, hand=hand)
+    game = position("stalemate", side, 0 if hand else 4, hand=hand)
     assert not hopeless_king_contact(game._context(), side, False)
     game._evaluate()
     assert not game.snapshot().outcome.finished

@@ -15,11 +15,14 @@ from typing import Any
 from weakref import WeakValueDictionary
 
 from mobachess_core.draft.state import LEGACY_DRAFT_RULES, DraftSnapshot
+from mobachess_core.hero.ares.rules import AresRules
 from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bountycrow.rules import BountyCrowRules
+from mobachess_core.hero.clownganger.mechanic import ClownState
 from mobachess_core.hero.clownganger.rules import ClowngangerRules
 from mobachess_core.hero.ebisu.rules import EbisuRules
 from mobachess_core.hero.faun.rules import FaunRules
+from mobachess_core.hero.kikimora.rules import KikimoraRules
 from mobachess_core.hero.shiva.rules import ShivaRules
 from mobachess_core.hero.zeus.lightning import LightningState
 from mobachess_core.hero.zeus.rules import ZeusRules
@@ -144,6 +147,13 @@ class StateEncoder:
                         and field.name in {"permanent", "temporary"}
                         and not item
                     )
+                    or (
+                        type(value) is AresRules
+                        and field.name == "stun_on_ground_collision"
+                        and not item
+                    )
+                    or (type(value) is KikimoraRules and field.name == "adjacent_yarn" and not item)
+                    or (type(value) is ClownState and field.name == "box_moves" and not item)
                     or (type(value) is FaunRules and field.name == "diamond_cast" and not item)
                     or (
                         type(value) in (MatchDraftState, DraftSnapshot)
@@ -166,7 +176,7 @@ class StateEncoder:
                     or (type(value) is ShivaRules and field.name == "dispel" and not item)
                     or (
                         type(value) is ClowngangerRules
-                        and field.name == "mobile_boxes"
+                        and field.name in {"mobile_boxes", "independent_box_moves"}
                         and not item
                     )
                     or (

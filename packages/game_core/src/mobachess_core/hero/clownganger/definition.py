@@ -2,7 +2,7 @@ from mobachess_core.hero.ability import AbilityDefinition
 from mobachess_core.hero.clownganger.box_reaction import BoxRestrictions
 from mobachess_core.hero.clownganger.clownganger import ClowngangerHero, IllusionHero
 from mobachess_core.hero.clownganger.illusion_reaction import (
-    after_move,
+    RecordMovement,
     attack_restriction,
     extra_move,
     hit,
@@ -38,7 +38,8 @@ def definition(rules: ClowngangerRules = ClowngangerRules()) -> HeroDefinition:
         restriction_hooks=(attack_restriction, BoxRestrictions(rules)),
         move_interceptors=(move_interceptor,),
         capture_interceptors=(hit,),
-        after_move_hooks=(after_move,),
+        after_move_hooks=(RecordMovement(rules),),
+        permits_occupied_en_passant_origin=rules.mobile_boxes and rules.independent_box_moves,
         extra_move_hooks=(extra_move,),
     )
 

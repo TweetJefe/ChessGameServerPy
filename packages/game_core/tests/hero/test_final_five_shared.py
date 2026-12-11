@@ -9,9 +9,13 @@ from mobachess_core.hero.registry import HeroRegistry
 from mobachess_core.hero.shiva.definition import definition as shiva_definition
 from mobachess_core.hero.shiva.mechanic import SHIVA, ShivaState, reveals
 from mobachess_core.hero.shiva.rules import ShivaRules
+from mobachess_core.hero.strix.definition import definition as strix_definition
+from mobachess_core.hero.strix.rules import StrixRules
 from mobachess_core.history.positions import POSITION_HISTORY, PositionFrame, PositionHistory
 from mobachess_core.mechanic.spells import SPELLS, BorrowedAbility, SpellState
 from mobachess_core.mechanic.storage import MechanicStates
+from mobachess_core.persistence.codec import decode_value, encode_value
+from mobachess_core.replay.engine import ReplayCommand, ReplayRecorder, replay
 from mobachess_core.state.models import Body, Piece, PieceStatus, Position, Side
 from mobachess_core.turn.state import TURN_FLOW
 
@@ -115,10 +119,15 @@ def test_position_history_uses_two_completed_turns_of_target_side() -> None:
 def test_time_skip_gives_full_turn_and_records_intervening_begin_frame() -> None:
     actor = replace(p(3, W, Body.PAWN, "c2", "STRIX"), ultimate_charge=2)
     game = Game.from_pieces(
-        board(actor, p(4, W, Body.KNIGHT, "b1"), p(5, B, Body.KNIGHT, "g8")).pieces, clock=lambda: 0
+        board(actor, p(4, B, Body.PAWN, "d3"), p(5, B, Body.KNIGHT, "g8")).pieces, clock=lambda: 0
     )
+    before = game.snapshot()
+    assert game.cast(W, 3, "strix.timeSkip").code == "ULTIMATE_NOT_READY"
+    assert game.snapshot() == before
+    assert game.move(W, 3, sq("d3")).accepted
+    assert next(piece for piece in game.snapshot().pieces if piece.id == 3).ultimate_charge == 3
     assert game.cast(W, 3, "strix.timeSkip").accepted
-    assert game.move(W, 4, sq("a3")).accepted
+    assert next(piece for piece in game.snapshot().pieces if piece.id == 3).ultimate_charge == 0
     assert game.end_turn(W).accepted
     snap = game.snapshot()
     assert snap.active is W and snap.turn_number == 3
@@ -126,6 +135,26 @@ def test_time_skip_gives_full_turn_and_records_intervening_begin_frame() -> None
     assert snap.mechanics.get(TURN_FLOW).pending is None
     assert [f.turn for f in snap.mechanics.get(POSITION_HISTORY).frames] == [1, 2, 3]
     assert sum(e.effect_type == "turnFlow.skipped" for e in snap.events) == 1
+
+
+def test_saved_two_capture_strix_can_skip_and_replay_with_original_price() -> None:
+    registry = HeroRegistry(
+        tuple(
+            strix_definition(StrixRules(ultimate_captures=2)) if d.id == "STRIX" else d
+            for d in default_registry().definitions
+        )
+    )
+    actor = replace(p(3, W, Body.PAWN, "c2", "STRIX"), ultimate_charge=2)
+    original = Game.from_pieces(board(actor).pieces, clock=lambda: 0, registry=registry)
+    restored = Game.restore_state(
+        decode_value(encode_value(original.export_state())), clock=lambda: 0
+    )
+    recorder = ReplayRecorder.begin(restored)
+    assert recorder.record(
+        restored, ReplayCommand("CAST", W, 3, ability_id="strix.timeSkip")
+    ).accepted
+    assert next(piece for piece in restored.snapshot().pieces if piece.id == 3).ultimate_charge == 0
+    assert replay(recorder.export_state()).export_state() == restored.export_state()
 
 
 def lotus_registry():

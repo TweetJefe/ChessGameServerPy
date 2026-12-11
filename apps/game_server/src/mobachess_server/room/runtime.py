@@ -507,6 +507,7 @@ class Runtime:
             room.event_history.for_side(room.side(player)),
             room.identities,
             hero_definition=game.hero_definition,
+            context=game.hero_context(),
         )
         pending_availability: list[tuple[dict[str, Any], tuple[int, str, bool]]] = []
         for piece_view in payload["pieces"]:

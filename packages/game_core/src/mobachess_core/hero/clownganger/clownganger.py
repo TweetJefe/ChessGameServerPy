@@ -64,7 +64,12 @@ class ClowngangerHero(ResourceHero):
                 return HeroEffect("INVALID_ABILITY_TARGET")
             if distance(actor.position, request.target) > context.spell_range(actor, 3):
                 return HeroEffect("ABILITY_OUT_OF_RANGE")
+            mechanics = None
+            if self.rules.mobile_boxes and self.rules.independent_box_moves:
+                state = context.mechanics.get(CLOWN).block_box(target.id, context.turn_number)
+                mechanics = context.mechanics.with_state(CLOWN, state)
             return HeroEffect(
+                mechanics=mechanics,
                 updates=(
                     replace(
                         target, boxed_through_turn=context.turn_number + 2 * self.rules.box_turns

@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from mobachess_core.core.game import Game
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
+from mobachess_core.economy.rules import ECONOMY_RULES, LEGACY_ECONOMY
 from mobachess_core.mechanic.storage import MechanicStates
 from mobachess_core.state.models import Body, GameMode, Piece, PieceStatus, Position, Side
 from support.legacy_heroes import legacy_ebisu_registry
@@ -119,7 +120,9 @@ def test_ebisu_matches_executable_java(scenario, observations):
     # The frozen Java baseline predates periodic income.
     game = Game.from_pieces(
         pieces,
-        mechanics=MechanicStates().with_state(TURN_INCOME, TurnIncomeRules(enabled=False)),
+        mechanics=MechanicStates()
+        .with_state(TURN_INCOME, TurnIncomeRules(enabled=False))
+        .with_state(ECONOMY_RULES, LEGACY_ECONOMY),
         active=initial_side,
         mode=GameMode.MOBA,
         seconds=600,

@@ -42,12 +42,12 @@ def advance(match: Game, actor: int, square: str) -> None:
 @pytest.mark.parametrize(
     ("item_id", "price"),
     [
-        ("WITHERED_BRANCH", 1),
+        ("WITHERED_BRANCH", 2),
         ("GINSENGS_ROOT", 7),
-        ("PIRATES_SIGHT", 2),
+        ("PIRATES_SIGHT", 3),
         ("LOST_TELESCOPE", 5),
         ("KINGS_IMMUNITY", 9),
-        ("POCKET_WARRIOR", 3),
+        ("POCKET_WARRIOR", 5),
     ],
 )
 def test_shop_spends_exact_price_once_and_rejects_insufficient_funds(

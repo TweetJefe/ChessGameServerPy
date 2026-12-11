@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from mobachess_core.core.action_engine import ActionEngine, Context, Prepared
 from mobachess_core.economy.gold import GOLD, GoldChange
+from mobachess_core.economy.rules import ECONOMY_RULES
 from mobachess_core.items.catalog import CATALOG, SIGHT_TURNS, SLOTS
 from mobachess_core.items.state import ITEMS, BoardItem, EquippedItem, distance
 from mobachess_core.items.turn_limits import ITEM_TURN_LIMITS
@@ -42,7 +43,7 @@ def prepare_purchase(context: Context, side: Side, piece_id: int, item_id: str) 
     if slot is None:
         return Prepared("INVENTORY_FULL")
     gold = context.mechanics.get(GOLD)
-    price = CATALOG[item_id].price * 2
+    price = context.mechanics.get(ECONOMY_RULES).item_price(item_id) * 2
     if not gold.enabled or gold.balance(side) < price:
         return Prepared("INSUFFICIENT_GOLD")
     paid = gold.apply(GoldChange(context.turn_number, "PURCHASE", side, piece_id, None, price))

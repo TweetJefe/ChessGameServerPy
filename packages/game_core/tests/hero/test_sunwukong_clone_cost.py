@@ -53,7 +53,7 @@ def test_native_clone_requires_and_spends_two_capture_charges() -> None:
     assert piece(game, 3).ultimate_charge == piece(game, 4).ultimate_charge == 0
     assert piece(game, 4).hero_id == "SUN_WUKONG"
     rewards = [t for t in game.snapshot().economy.history if t.kind == "CAPTURE"]
-    assert [(t.victim_id, t.total_halves) for t in rewards] == [(5, 2), (6, 2)]
+    assert [(t.victim_id, t.total_halves) for t in rewards] == [(5, 1), (6, 1)]
 
 
 def test_borrowed_clone_consumes_copy_and_preserves_charge() -> None:

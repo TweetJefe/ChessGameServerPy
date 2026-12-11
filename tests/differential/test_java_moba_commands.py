@@ -5,6 +5,7 @@ from pathlib import Path
 
 from mobachess_core.core.game import Game
 from mobachess_core.economy.income import TURN_INCOME, TurnIncomeRules
+from mobachess_core.economy.rules import ECONOMY_RULES, LEGACY_ECONOMY
 from mobachess_core.state.models import GameMode, Position, Side
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/java_moba_commands.ndjson"
@@ -55,7 +56,9 @@ def test_moba_commands_match_java_oracle():
     now = [0]
     # The frozen Java baseline predates periodic income.
     game = Game(mode=GameMode.MOBA, seconds=600, clock=lambda: now[0])
-    game._mechanics = game._mechanics.with_state(TURN_INCOME, TurnIncomeRules(enabled=False))
+    game._mechanics = game._mechanics.with_state(
+        TURN_INCOME, TurnIncomeRules(enabled=False)
+    ).with_state(ECONOMY_RULES, LEGACY_ECONOMY)
     for line in FIXTURE.read_text(encoding="utf-8-sig").splitlines():
         expected = json.loads(line)
         command = expected["action"]

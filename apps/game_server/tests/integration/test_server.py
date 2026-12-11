@@ -377,6 +377,6 @@ def test_ebisu_retaliation_is_one_confirmed_transition(
         pieces = {p["id"]: p for p in final["payload"]["pieces"]}
         assert set(pieces) == {1, 3, 5}
         assert pieces[3]["position"] == {"row": 3, "column": 3}
-        assert final["payload"]["economy"]["white_halves"] == 10
-        assert final["payload"]["economy"]["black_halves"] == 10
+        assert final["payload"]["economy"]["white_halves"] == 5
+        assert final["payload"]["economy"]["black_halves"] == 5
         assert final["state_version"] == version + 1

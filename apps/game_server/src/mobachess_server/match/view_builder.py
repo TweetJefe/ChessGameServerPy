@@ -5,6 +5,7 @@ from typing import Any
 from mobachess_core.creation.state import CREATION
 from mobachess_core.hero.bolotnik.terrain import TERRAIN
 from mobachess_core.hero.clownganger.mechanic import CLOWN
+from mobachess_core.hero.context import HeroActionContext
 from mobachess_core.hero.definition import HeroDefinition
 from mobachess_core.hero.faun.mechanic import FAUN
 from mobachess_core.hero.leshy.mechanic import LESHY
@@ -52,6 +53,7 @@ class PlayerViewBuilder:
         events: tuple[GameEvent, ...] | None = None,
         identities: RecipientIdentities | None = None,
         hero_definition: Callable[[str], HeroDefinition | None] | None = None,
+        context: HeroActionContext | None = None,
     ) -> dict[str, Any]:
         concealed = hidden_ids(state, viewer.side)
         disguised = disguised_ids(state, viewer.side)
@@ -62,7 +64,7 @@ class PlayerViewBuilder:
             # Zero is an unattributed origin, never an addressable board piece.
             return 0 if identity in disguised else identity
 
-        context = visibility_context(state)
+        context = context or visibility_context(state)
         unassisted = without_sight_reveal(context, viewer.side)
         clown = state.mechanics.get(CLOWN)
         wukong = state.mechanics.get(WUKONG)
@@ -145,7 +147,8 @@ class PlayerViewBuilder:
                     "hero_id": piece.hero_id,
                     "hero_name": None,
                     "resources_visible": resources_visible(piece.side, viewer.side),
-                    "ultimate_cost": ultimate_cost(piece),
+                    "ultimate_cost": (cost := ultimate_cost(piece)),
+                    "ultimate_ready": cost > 0 and piece.ultimate_charge >= cost,
                     "cooldown": piece.cooldown if resources_visible(piece.side, viewer.side) else 0,
                     "ultimate_charge": piece.ultimate_charge
                     if resources_visible(piece.side, viewer.side)
@@ -170,7 +173,7 @@ class PlayerViewBuilder:
                     and not context.blocks(piece, "ORDINARY_MOVE")
                     and piece.id not in tree_ids
                     and not (piece.body is not Body.KING and piece.position in vine_cells)
-                    and clown.can_move(piece.id, state.turn_number, state.move_used, pieces),
+                    and context.move_available(piece, state.move_used),
                     "invisible": piece.id in invisible,
                     "revealed_by_sight": piece.side is not viewer.side
                     and piece.id in invisible

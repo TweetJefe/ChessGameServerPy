@@ -9,7 +9,9 @@ from mobachess_core.hero.ebisu.swallow_reaction import release
 from mobachess_core.state.models import Body
 
 
-def definition(rules: EbisuRules = EbisuRules(luck_ultimate=True)) -> HeroDefinition:
+def definition(
+    rules: EbisuRules = EbisuRules(ultimate_captures=1, luck_ultimate=True),
+) -> HeroDefinition:
 
     return HeroDefinition(
         "PUDGE",

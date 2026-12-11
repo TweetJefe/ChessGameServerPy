@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class BountyCrowRules:
-    bounty_cooldown: int = 3
+    bounty_cooldown: int = 4
     bounty_turns: int = 2
     ultimate_captures: int = 2
     steal_halves: int = 6

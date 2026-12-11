@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     ] = "draft"
     host: str = "127.0.0.1"
     port: int = Field(default=8765, ge=1, le=65535)
-    seconds: int = Field(default=600, ge=1, le=86400)
+    seconds: int = Field(default=1200, ge=1, le=86400)
     tick_seconds: float = Field(default=0.2, ge=0.01, le=1)
     auth_timeout: float = Field(default=5, ge=0.1, le=30)
     max_message_bytes: int = Field(default=16384, ge=256, le=1048576)

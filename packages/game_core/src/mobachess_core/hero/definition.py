@@ -67,6 +67,8 @@ class HeroDefinition:
     lifecycle_dependencies: tuple[LifecycleDependency, ...] = ()
     origin_hero_hooks: tuple[Callable[[HeroActionContext, Piece], str | None], ...] = ()
 
+    permits_occupied_en_passant_origin: bool = False
+
     def __post_init__(self) -> None:
         object.__setattr__(self, "supported_bodies", frozenset(self.supported_bodies))
         object.__setattr__(self, "abilities", tuple(self.abilities))

@@ -96,7 +96,7 @@ def test_swallow_release_rewards_both_sides_and_clears_storage() -> None:
     assert actor(g).status is PieceStatus.CAPTURED and actor(g).stored_piece_id is None
     assert actor(g, 2).position == square("d4") and actor(g, 2).ultimate_charge == 1
     assert actor(g, 3).status is PieceStatus.CAPTURED and actor(g, 3).ultimate_charge == 1
-    assert g.snapshot().white_halves == 10 and g.snapshot().black_halves == 10
+    assert g.snapshot().white_halves == 5 and g.snapshot().black_halves == 5
     assert any(e.kind == "COUNTER_CAPTURE" for e in g.snapshot().events)
 
 
@@ -123,7 +123,7 @@ def test_nested_release_chain_is_atomic() -> None:
     assert g.move(W, 3, square("d4")).accepted
     assert actor(g, 5).status is PieceStatus.CAPTURED
     assert actor(g, 4).status is PieceStatus.BOARD
-    assert g.snapshot().white_halves == 20 and g.snapshot().black_halves == 12
+    assert g.snapshot().white_halves == 10 and g.snapshot().black_halves == 6
 
 
 def test_cooldown_decrements_swallowed_on_own_begin_turn() -> None:

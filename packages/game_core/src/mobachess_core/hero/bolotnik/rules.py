@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class BolotnikRules:
-    mud_cooldown: int = 4
+    mud_cooldown: int = 5
     mud_turns: int = 2
     ultimate_captures: int = 3
     random_ambush: bool = True

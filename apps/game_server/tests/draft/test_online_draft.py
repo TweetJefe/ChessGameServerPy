@@ -119,7 +119,7 @@ def test_complete_draft_preparation_resume_and_real_game(tmp_path: Path) -> None
             assert len(pieces) == 32 and sum(p["hero_id"] is not None for p in pieces) == 10
             assert state["payload"]["clock"] == other["payload"]["clock"]
             initial = app.state.runtime.rooms[match].game.snapshot()
-            assert initial.clock.white_ns == initial.clock.black_ns == 600 * NS
+            assert initial.clock.white_ns == initial.clock.black_ns == 1200 * NS
             assert next(p for p in pieces if p["hero_id"] == pawns[0])["position"] == {
                 "row": 1,
                 "column": 1,

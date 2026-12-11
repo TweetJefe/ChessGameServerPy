@@ -31,12 +31,23 @@ class ClownState:
     movement_turn: int = 0
     movement_group: int | None = None
     moved: frozenset[int] = frozenset()
+    box_moves: tuple[tuple[int, int], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "illusions", tuple(self.illusions))
         object.__setattr__(self, "moved", frozenset(self.moved))
+        object.__setattr__(self, "box_moves", tuple((i, t) for i, t in self.box_moves))
+        if len(dict(self.box_moves)) != len(self.box_moves) or any(
+            i < 1 or t < 1 for i, t in self.box_moves
+        ):
+            raise ValueError("Invalid box movement record")
         if len({i.id for i in self.illusions}) != len(self.illusions) or self.movement_turn < 0:
             raise ValueError("Invalid clown state")
+
+    def block_box(self, identity: int, turn: int) -> "ClownState":
+        blocked = dict(self.box_moves)
+        blocked[identity] = turn
+        return replace(self, box_moves=tuple(sorted(blocked.items())))
 
     def group(self, identity: int) -> int:
         return next((i.source_id for i in self.illusions if i.id == identity), identity)
@@ -89,6 +100,8 @@ CLOWN = MechanicKey("clown", ClownState, ClownState())
 
 def validate(context: HeroActionContext) -> None:
     state = context.mechanics.get(CLOWN)
+    if any(i not in context.pieces or t != context.turn_number for i, t in state.box_moves):
+        raise ValueError("Invalid box movement turn or identity")
     identities = {i.id for i in state.illusions}
     for origin in state.illusions:
         piece, source = context.pieces.get(origin.id), context.pieces.get(origin.source_id)

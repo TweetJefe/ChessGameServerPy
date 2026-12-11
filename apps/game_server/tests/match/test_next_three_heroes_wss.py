@@ -126,7 +126,7 @@ def test_six_abilities_two_views_dedup_and_reconnect(
         storm = cast(white, black, 3, "THUNDERSTORM")
         assert 7 not in {p["id"] for p in storm["payload"]["pieces"]}
         assert storm["payload"]["lightning"]["charges"] == []
-        assert storm["payload"]["economy"]["white_halves"] == 2
+        assert storm["payload"]["economy"]["white_halves"] == 1
         move(white, black, 1, 2, 0)
         act(white, black, "EndTurn")
         pot = cast(black, white, 5, "CLAY_POT", 2, 4)
