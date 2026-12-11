@@ -40,7 +40,7 @@ def test_fresh_app_restores_same_match_receipts_and_clock_anchor(tmp_path: Path)
         assert test.portal is not None
         test.portal.call(first.state.runtime.tick)
         before = until(a, "Snapshot")
-        assert before["payload"]["clock"]["white_ns"] == 596 * NS
+        assert before["payload"]["clock"]["white_ns"] == (config.seconds - 4) * NS
     now[0] = 0  # New process monotonic origin, not old process absolute timestamp.
     second = create_app(config, clock=lambda: now[0])
     with (

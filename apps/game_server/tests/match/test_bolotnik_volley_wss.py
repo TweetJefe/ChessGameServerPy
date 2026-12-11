@@ -118,3 +118,60 @@ def test_wss_cast_keeps_ordered_manifest_and_duplicate_does_not_draw_again(
             assert until(white, "Snapshot") == first
             assert until(black, "Snapshot") == other
             assert game.export_state() == original
+
+
+@pytest.mark.parametrize("landing", [Position(4, 4), Position(2, 3), Position(2, 4)])
+def test_check_clears_for_both_clients_when_ares_kills_checking_bolotnik(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landing: Position
+) -> None:
+    game = Game.from_pieces(
+        (
+            Piece(1, W, Body.KING, Position(0, 7)),
+            Piece(2, B, Body.KING, Position(4, 5)),
+            Piece(3, W, Body.KNIGHT, Position(2, 1), "BOLOTNIK", ultimate_charge=3),
+            Piece(4, B, Body.BISHOP, landing, "ARES", ultimate_charge=1),
+        ),
+        mechanics=MechanicStates().with_state(BOLOTNIK_VOLLEY, BolotnikState(0)),
+        clock=lambda: 0,
+        castling_rights=frozenset(),
+    )
+    monkeypatch.setattr("mobachess_server.room.runtime.create_game", lambda settings, clock: game)
+    settings = Settings(
+        local_mode=True,
+        game_setup="terrain_trio_demo",
+        tick_seconds=1,
+        result_directory=tmp_path / "results",
+        draft_directory=tmp_path / "drafts",
+        room_directory=tmp_path / "rooms",
+    )
+    with TestClient(create_app(settings, clock=lambda: 0)) as client:
+        with client.websocket_connect("/ws") as white, client.websocket_connect("/ws") as black:
+            match_id, version = join(white, black)
+
+            def perform(socket, kind, payload):
+                request = command(kind, payload, match_id=match_id, expected_version=version)
+                socket.send_json(request)
+                receipt = until(socket, "CommandResult", request["request_id"])
+                assert receipt["payload"]["accepted"], receipt
+                return until(white, "Snapshot"), until(black, "Snapshot")
+
+            checked = perform(
+                white, "MovePiece", {"piece_id": 3, "destination": {"row": 3, "column": 3}}
+            )
+            for response in checked:
+                assert response["payload"]["checked_sides"] == ["BLACK"]
+            version = checked[0]["state_version"]
+            cleared = perform(white, "CastAbility", {"piece_id": 3, "ability_id": "AMBUSH"})
+            for response in cleared:
+                assert response["payload"]["checked_sides"] == []
+                assert not any(p["id"] in (3, 4) for p in response["payload"]["pieces"])
+            pieces = {p.id: p for p in game.snapshot().pieces}
+            assert pieces[3].position is pieces[4].position is None
+            version = cleared[0]["state_version"]
+            ended = perform(white, "EndTurn", {})
+            assert all(response["payload"]["checked_sides"] == [] for response in ended)
+            version = ended[0]["state_version"]
+            moved = perform(
+                black, "MovePiece", {"piece_id": 2, "destination": {"row": 5, "column": 5}}
+            )
+            assert all(response["payload"]["checked_sides"] == [] for response in moved)
