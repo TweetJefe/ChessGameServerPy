@@ -18,8 +18,8 @@ def game(side=W):
         (
             Piece(1, W, Body.KING, Position(0, 0)),
             Piece(2, B, Body.KING, Position(7, 7)),
-            Piece(3, W, Body.ROOK, Position(3, 3)),
-            Piece(4, B, Body.ROOK, Position(5, 6)),
+            Piece(3, W, Body.ROOK, Position(3, 3), "PUDGE"),
+            Piece(4, B, Body.ROOK, Position(5, 6), "PUDGE"),
         ),
         active=side,
         clock=lambda: 0,

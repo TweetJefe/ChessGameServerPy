@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 from mobachess_core.core.game import Game
 from mobachess_core.economy.gold import GOLD, GoldState
@@ -12,7 +13,10 @@ from mobachess_core.state.models import Position, Side
 
 def match() -> Game:
     return Game.from_pieces(
-        Game(clock=lambda: 0).snapshot().pieces,
+        tuple(
+            replace(p, hero_id="STRIX") if p.id in (9, 10, 11, 24) else p
+            for p in Game(clock=lambda: 0).snapshot().pieces
+        ),
         mechanics=MechanicStates()
         .with_state(GOLD, GoldState(white_halves=100, black_halves=100))
         .with_state(ITEMS, ItemState(inventory=(EquippedItem(10, 0, "KINGS_IMMUNITY"),))),

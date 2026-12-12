@@ -23,7 +23,7 @@ def match(victim=None, rules=None, gold=GoldState(), active=W):
     pieces = [
         Piece(1, W, Body.KING, Position(0, 7)),
         Piece(2, B, Body.KING, Position(7, 7)),
-        Piece(3, W, Body.ROOK, Position(1, 0)),
+        Piece(3, W, Body.ROOK, Position(1, 0), "PUDGE"),
     ]
     if victim:
         pieces.append(victim)

@@ -15,6 +15,7 @@ from typing import Any
 from weakref import WeakValueDictionary
 
 from mobachess_core.draft.state import LEGACY_DRAFT_RULES, DraftSnapshot
+from mobachess_core.economy.rules import EconomyRules
 from mobachess_core.hero.ares.rules import AresRules
 from mobachess_core.hero.bolotnik.rules import BolotnikRules
 from mobachess_core.hero.bountycrow.rules import BountyCrowRules
@@ -154,6 +155,7 @@ class StateEncoder:
                     )
                     or (type(value) is KikimoraRules and field.name == "adjacent_yarn" and not item)
                     or (type(value) is ClownState and field.name == "box_moves" and not item)
+                    or (type(value) is EconomyRules and field.name == "hero_shop_only" and not item)
                     or (type(value) is FaunRules and field.name == "diamond_cast" and not item)
                     or (
                         type(value) in (MatchDraftState, DraftSnapshot)

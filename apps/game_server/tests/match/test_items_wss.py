@@ -32,8 +32,8 @@ def item_game() -> Game:
         (
             Piece(1, Side.WHITE, Body.KING, Position(0, 0)),
             Piece(2, Side.BLACK, Body.KING, Position(7, 7)),
-            Piece(3, Side.WHITE, Body.ROOK, Position(2, 2)),
-            Piece(4, Side.BLACK, Body.ROOK, Position(5, 5)),
+            Piece(3, Side.WHITE, Body.ROOK, Position(2, 2), "PUDGE"),
+            Piece(4, Side.BLACK, Body.ROOK, Position(5, 5), "PUDGE"),
         ),
         mechanics=MechanicStates().with_state(GOLD, GoldState(white_halves=100, black_halves=100)),
         clock=lambda: 0,
@@ -362,7 +362,7 @@ def test_pocket_warrior_last_purchase_and_summon_are_idempotent_over_wss(
             (
                 Piece(1, Side.WHITE, Body.KING, Position(0, 0)),
                 Piece(2, Side.BLACK, Body.KING, Position(7, 7)),
-                Piece(3, Side.WHITE, Body.ROOK, Position(3, 3)),
+                Piece(3, Side.WHITE, Body.ROOK, Position(3, 3), "PUDGE"),
             ),
             clock=lambda: 0,
             castling_rights=frozenset(),

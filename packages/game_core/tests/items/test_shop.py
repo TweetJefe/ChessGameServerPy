@@ -21,8 +21,8 @@ def game(wallet: int = 100, mode: GameMode = GameMode.MOBA, items: ItemState = I
         (
             Piece(1, W, Body.KING, sq("a1")),
             Piece(2, B, Body.KING, sq("h8")),
-            Piece(3, W, Body.ROOK, sq("c3")),
-            Piece(4, B, Body.ROOK, sq("f6")),
+            Piece(3, W, Body.ROOK, sq("c3"), "PUDGE"),
+            Piece(4, B, Body.ROOK, sq("f6"), "PUDGE"),
         ),
         mechanics=MechanicStates()
         .with_state(GOLD, GoldState(white_halves=wallet, black_halves=wallet))

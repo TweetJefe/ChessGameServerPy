@@ -346,6 +346,11 @@ class _Encoder(_Budget):
                             and not getattr(value, f.name)
                         )
                         or (
+                            type(value) is EconomyRules
+                            and f.name == "hero_shop_only"
+                            and not value.hero_shop_only
+                        )
+                        or (
                             type(value) is FaunRules
                             and f.name == "diamond_cast"
                             and not value.diamond_cast
@@ -517,6 +522,11 @@ class _Decoder(_Budget):
                 and type(raw) is dict
                 and expected - {"permanent", "temporary"} <= set(raw) <= expected
             )
+            legacy_economy = (
+                cls is EconomyRules
+                and type(raw) is dict
+                and set(raw) == expected - {"hero_shop_only"}
+            )
             legacy_faun = (
                 cls is FaunRules and type(raw) is dict and set(raw) == expected - {"diamond_cast"}
             )
@@ -578,6 +588,7 @@ class _Decoder(_Budget):
                     set(raw) != expected
                     and not legacy_draft
                     and not legacy_lightning
+                    and not legacy_economy
                     and not legacy_faun
                     and not legacy_zeus
                     and not legacy_bolotnik
@@ -597,6 +608,8 @@ class _Decoder(_Budget):
             field_values = {name: self.value(value, depth + 1) for name, value in raw.items()}
             if legacy_draft:
                 field_values["rules_version"] = LEGACY_DRAFT_RULES
+            if legacy_economy:
+                field_values["hero_shop_only"] = False
             if legacy_faun:
                 field_values["diamond_cast"] = False
             if legacy_zeus:

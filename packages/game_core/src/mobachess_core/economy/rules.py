@@ -23,13 +23,25 @@ class EconomyRules:
     telescope_price: int = 5
     immunity_price: int = 9
     warrior_price: int = 5
+    hero_shop_only: bool = True
 
     def __post_init__(self) -> None:
+        if type(self.hero_shop_only) is not bool:
+            raise ValueError("Invalid shop access rules")
         for field in fields(self):
+            if field.name == "hero_shop_only":
+                continue
             value = getattr(self, field.name)
             price = field.name.endswith("_price")
             if type(value) is not int or not (int(price) <= value <= (1000 if price else 2000)):
                 raise ValueError("Invalid economy rules")
+
+    def can_buy_items(self, piece: Piece) -> bool:
+        return (
+            not self.hero_shop_only
+            or piece.body is Body.KING
+            or piece.hero_id not in (None, "ILLUSION")
+        )
 
     def capture_halves(self, victim: Piece) -> int:
         if victim.body is Body.PAWN:
@@ -67,5 +79,6 @@ LEGACY_ECONOMY = EconomyRules(
     branch_price=1,
     sight_price=2,
     warrior_price=3,
+    hero_shop_only=False,
 )
 ECONOMY_RULES = MechanicKey("economyRules", EconomyRules, LEGACY_ECONOMY)

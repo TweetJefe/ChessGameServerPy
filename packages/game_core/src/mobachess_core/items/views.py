@@ -91,6 +91,7 @@ def item_view(
             }
             for key, item in CATALOG.items()
         ],
+        "hero_shop_only": snapshot.mechanics.get(ECONOMY_RULES).hero_shop_only,
         "branch_stock": items.remaining_branches(side),
         "pocket_warrior_stock": items.remaining_warriors(side),
         "pirates_sight_stock": items.remaining_sights(side),

@@ -25,10 +25,13 @@ def holder(context: Context, side: Side, piece_id: int) -> Piece | None:
 
 
 def prepare_purchase(context: Context, side: Side, piece_id: int, item_id: str) -> Prepared:
-    if holder(context, side, piece_id) is None:
+    actor = holder(context, side, piece_id)
+    if actor is None:
         return Prepared("INVALID_ITEM_OWNER")
     if not isinstance(item_id, str) or item_id not in CATALOG:
         return Prepared("UNKNOWN_ITEM")
+    if not context.mechanics.get(ECONOMY_RULES).can_buy_items(actor):
+        return Prepared("SHOP_REQUIRES_HERO_OR_KING")
     limits = context.mechanics.get(ITEM_TURN_LIMITS)
     if not limits.can_purchase(context.turn_number):
         return Prepared("PURCHASE_LIMIT_REACHED")
